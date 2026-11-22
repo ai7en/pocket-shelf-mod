@@ -108,7 +108,8 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<CatalogApp>, String> {
             name: text(item, "name"),
             version: text(item, "version"),
             size: text(item, "size"),
-            data: !text(item, "data").is_empty() || !text(item, "datasize").is_empty(),
+            // As VitaDB Downloader reads it: a file name longer than 5 characters.
+            data: text(item, "data").len() > 5,
             installed: vpk::installed_version(&title_id),
             title_id,
         });
@@ -148,8 +149,8 @@ mod tests {
     #[test]
     fn the_list_reads_strings_and_numbers_and_skips_bad_entries() {
         let json = br#"[
-            {"id": "12", "name": "Sample", "titleid": "SMPL00001", "version": "1.2", "size": "4.2 MB", "data": ""},
-            {"id": 13, "name": "Numbers", "titleid": "NUMB00001", "version": 3, "size": "1 MB", "data": "x.zip"},
+            {"id": "12", "name": "Sample", "titleid": "SMPL00001", "version": "1.2", "size": "4.2 MB", "data": "0"},
+            {"id": 13, "name": "Numbers", "titleid": "NUMB00001", "version": 3, "size": "1 MB", "data": "x.zip", "data_size": "0"},
             {"id": "14", "name": "Bad id", "titleid": "short"},
             {"id": "x", "name": "Bad number", "titleid": "BADD00001"}
         ]"#;
