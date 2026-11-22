@@ -267,7 +267,8 @@ fn install_inner(path: &str, expected: Option<&str>) -> Result<String, String> {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).map_err(|_| String::from("mkdir"))?;
     let unpacked = unpack(&mut file, &list, &dir, total);
-    let installed = unpacked.and_then(|_| promote(&dir));
+    // The installer refuses a package without the header a VPK lacks.
+    let installed = unpacked.and_then(|_| super::headbin::write(&dir, &title_id)).and_then(|_| promote(&dir));
     let _ = fs::remove_dir_all(&dir);
     installed.map(|_| title_id)
 }

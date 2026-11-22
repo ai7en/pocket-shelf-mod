@@ -24,6 +24,7 @@ pub mod pspemu;
 pub mod emu4vita;
 pub mod folders;
 pub mod gamework;
+pub mod headbin;
 pub mod storage;
 pub mod vitadb;
 pub mod vpk;

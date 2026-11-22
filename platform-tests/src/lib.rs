@@ -11,6 +11,8 @@ pub mod adrenaline_config;
 pub mod dds;
 #[path = "../../vita/src/platform/emu4vita.rs"]
 pub mod emu4vita;
+#[path = "../../vita/src/platform/headbin.rs"]
+pub mod headbin;
 #[path = "../../vita/src/platform/iso.rs"]
 pub mod iso;
 #[path = "../../vita/src/platform/retroarch.rs"]

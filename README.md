@@ -545,3 +545,9 @@ The updater app in [`updater/`](./updater/) (`POCKTUPDR`, which installs
 Pocket Shelf's updates) is a separate program under the
 [GPL-3.0](./updater/LICENSE): it uses VitaShell's package installer code.
 The VPK carries its build in `updater/`.
+
+The Retro Shelf executable also contains VitaShell's `makeHeadBin`, ported to Rust in
+[`vita/src/platform/headbin.rs`](./vita/src/platform/headbin.rs), which writes the
+`sce_sys/package/head.bin` that the system's installer requires of a VPK. VitaShell's code is
+GPL-3.0-or-later, so **a build of Retro Shelf is distributed under the GPL-3.0** ([text](./updater/LICENSE)).
+The files written for this project stay under the MIT license, which the GPL-3.0 allows.
