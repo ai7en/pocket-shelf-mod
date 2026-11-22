@@ -55,6 +55,8 @@ pub struct Drawer {
     /// Every row can be tapped (a list of files or games); otherwise only
     /// rows that open or step something (`Step::Right`, `Step::Both`).
     pub selectable: bool,
+    /// Notes that wait for `hints`, which knows how many lines the hints take.
+    notes: Vec<String>,
 }
 
 /// The drawer's slide: 180 ms from off screen.
@@ -76,7 +78,7 @@ impl Drawer {
         gfx.shadow(card, 24.0, 16.0, crate::gfx::BLACK.with_a(80));
         gfx.round_rect(card, 24.0, 0.0, theme.panel);
         gfx.hit(card, Hit::Block);
-        let mut drawer = Drawer { theme: *theme, x: x + PAD_X, w: width - 2.0 * PAD_X, y: MARGIN + PAD_Y, bottom: H - MARGIN - PAD_Y, index: 0, selectable: false };
+        let mut drawer = Drawer { theme: *theme, x: x + PAD_X, w: width - 2.0 * PAD_X, y: MARGIN + PAD_Y, bottom: H - MARGIN - PAD_Y, index: 0, selectable: false, notes: Vec::new() };
         let heading = title.to_uppercase();
         gfx.text_top(Role::Label, drawer.x + 16.0, drawer.y, theme.dim, &heading);
         drawer.y += gfx.line_height(Role::Label) + 4.0 + 4.0 + 4.0;
@@ -149,16 +151,29 @@ impl Drawer {
         top
     }
 
-    /// Dim text, broken into lines, at the bottom above the hints.
+    /// Dim text, broken into lines, at the bottom above the hints. With
+    /// `hint_lines` above 0 the drawing waits for `hints`, so that the note
+    /// clears however many lines the hints wrap to; a second note stands
+    /// above the first. With 0 there are no hints and it is drawn at once.
     pub fn note(&mut self, gfx: &mut Gfx, text: &str, hint_lines: usize) {
+        if hint_lines > 0 {
+            self.notes.push(text.to_string());
+        } else {
+            self.draw_note(gfx, text, self.bottom);
+        }
+    }
+
+    /// Draw `text` ending at `bottom`; the top of what it drew.
+    fn draw_note(&mut self, gfx: &mut Gfx, text: &str, bottom: f32) -> f32 {
         let lines = gfx.wrap(Role::Small, text, self.w);
         let line_h = gfx.line_height(Role::Small);
-        let hints_h = hint_lines as f32 * (32.0 + 4.0);
-        let mut y = self.bottom - hints_h - lines.len() as f32 * (line_h + 4.0);
+        let mut y = bottom - lines.len() as f32 * (line_h + 4.0);
+        let top = y;
         for line in &lines {
             gfx.text_top(Role::Small, self.x, y, self.theme.dim, line);
             y += line_h + 4.0;
         }
+        top
     }
 
     /// The lines `hints` will use: hints that do not fit the width go to the
@@ -174,6 +189,11 @@ impl Drawer {
         let count = lines.len();
         for (n, range) in lines.into_iter().enumerate() {
             hints(gfx, &theme, &items[range], self.x, self.bottom - 16.0 - (count - 1 - n) as f32 * 40.0);
+        }
+        // The notes go above the hints, the last one nearest.
+        let mut bottom = self.bottom - (count - 1) as f32 * 40.0 - 36.0;
+        for text in std::mem::take(&mut self.notes).iter().rev() {
+            bottom = self.draw_note(gfx, text, bottom);
         }
     }
 }
