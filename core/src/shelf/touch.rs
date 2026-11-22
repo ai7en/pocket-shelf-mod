@@ -341,7 +341,7 @@ impl Shelf {
         if self.catalog.is_some() {
             let count = self.catalog_row_count();
             if let Some(panel) = &mut self.catalog {
-                let first = panel.row.saturating_sub(6 / 2).min(count.saturating_sub(6));
+                let first = panel.row.saturating_sub(5 / 2).min(count.saturating_sub(5));
                 panel.row = (first + row).min(count.saturating_sub(1));
             }
             return;

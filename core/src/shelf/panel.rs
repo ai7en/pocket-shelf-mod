@@ -161,9 +161,19 @@ impl Drawer {
         }
     }
 
-    /// Button hints on the drawer's last line.
+    /// The lines `hints` will use: hints that do not fit the width go to the
+    /// next line, since a translated label is longer than the English one.
+    pub fn hint_lines(&self, gfx: &mut Gfx, items: &[(Button, &str)]) -> usize {
+        super::chrome::wrap_hints(gfx, items, self.w).len().max(1)
+    }
+
+    /// Button hints at the bottom, wrapped to the drawer's width, the last line on the drawer's last line.
     pub fn hints(&mut self, gfx: &mut Gfx, items: &[(Button, &str)]) {
         let theme = self.theme;
-        hints(gfx, &theme, items, self.x, self.bottom - 16.0);
+        let lines = super::chrome::wrap_hints(gfx, items, self.w);
+        let count = lines.len();
+        for (n, range) in lines.into_iter().enumerate() {
+            hints(gfx, &theme, &items[range], self.x, self.bottom - 16.0 - (count - 1 - n) as f32 * 40.0);
+        }
     }
 }

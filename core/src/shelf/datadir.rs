@@ -160,8 +160,10 @@ impl Shelf {
             drawer.row(gfx, &label, value, None, i == pick.row, Step::None);
         }
         let note = if !pick.note.is_empty() { pick.note.as_str() } else { t.data_folder_help };
-        drawer.note(gfx, note, 2);
-        drawer.hints(gfx, &[(Button::DpadVertical, t.navigate), (Button::confirm(self.settings.confirm), t.choose), (Button::cancel(self.settings.confirm), t.back)]);
+        let hints = [(Button::DpadVertical, t.navigate), (Button::confirm(self.settings.confirm), t.choose), (Button::cancel(self.settings.confirm), t.back)];
+        let lines = drawer.hint_lines(gfx, &hints);
+        drawer.note(gfx, note, lines);
+        drawer.hints(gfx, &hints);
     }
 }
 

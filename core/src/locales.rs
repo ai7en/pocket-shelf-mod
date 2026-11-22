@@ -3126,7 +3126,7 @@ pub static RU: Messages = Messages {
     catalog_none: "В VitaDB нет обновлений и пропавших приложений",
     catalog_help: "Обновления установленных homebrew и пропавшие homebrew из списка VitaDB. Номер версии выше установленного считается обновлением; версии без чисел не сравниваются.",
     catalog_tag_update: "Обновление {installed} > {version}",
-    catalog_tag_missing: "Нет на карте, {version}",
+    catalog_tag_missing: "Нет, {version}",
     catalog_confirm: "Скачать и установить {name} {version} ({size})? Нажмите ещё раз",
     catalog_data: "{name} требует файлы данных, которые этот экран пока не умеет устанавливать",
     catalog_downloading: "Скачивание {percent}%",

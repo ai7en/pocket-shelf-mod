@@ -26,7 +26,7 @@ pub const VITADB_CHECK_FILE: &str = "vitadb-check.txt";
 const CHECK_AFTER: u32 = 45;
 
 /// Rows shown at once.
-const ROWS: usize = 6;
+const ROWS: usize = 5;
 
 /// Why a catalog entry is listed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -246,11 +246,13 @@ impl Shelf {
         drawer.index = first;
         drawer.selectable = true;
         for (i, (app, kind)) in rows.iter().enumerate().skip(first).take(ROWS) {
-            let label = gfx.fit(Role::BodyBold, &app.name, 300.0);
             let value = match kind {
                 Kind::Update => fill(t.catalog_tag_update, &[("installed", app.installed.as_deref().unwrap_or("")), ("version", &app.version)]),
                 Kind::Missing => fill(t.catalog_tag_missing, &[("version", &app.version)]),
             };
+            // The name takes what the version tag leaves, so the tag is not cut.
+            let room = (drawer.w - 32.0 - gfx.measure(Role::BodyBold, &value) - 24.0).max(120.0);
+            let label = gfx.fit(Role::BodyBold, &app.name, room);
             drawer.row(gfx, &label, Some(&value), None, i == panel.row, Step::None);
         }
         let note = if !panel.note.is_empty() {
@@ -260,16 +262,15 @@ impl Shelf {
         } else {
             t.catalog_help.to_string()
         };
-        drawer.note(gfx, &note, 2);
-        drawer.hints(
-            gfx,
-            &[
-                (Button::DpadVertical, t.navigate),
-                (Button::confirm(self.settings.confirm), t.choose),
-                (Button::Face(Symbol::Square), t.catalog_refresh),
-                (Button::cancel(self.settings.confirm), t.back),
-            ],
-        );
+        let hints = [
+            (Button::DpadVertical, t.navigate),
+            (Button::confirm(self.settings.confirm), t.choose),
+            (Button::Face(Symbol::Square), t.catalog_refresh),
+            (Button::cancel(self.settings.confirm), t.back),
+        ];
+        let lines = drawer.hint_lines(gfx, &hints);
+        drawer.note(gfx, &note, lines);
+        drawer.hints(gfx, &hints);
     }
 }
 
