@@ -74,7 +74,7 @@ fn text(value: &serde_json::Value, key: &str) -> String {
 fn entries(value: &serde_json::Value) -> Option<&Vec<serde_json::Value>> {
     match value {
         serde_json::Value::Array(items) => Some(items),
-        serde_json::Value::Object(object) => object.values().find_map(entries),
+        serde_json::Value::Object(object) => object.values().filter_map(entries).max_by_key(|items| items.len()),
         _ => None,
     }
 }
@@ -114,7 +114,8 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<CatalogApp>, String> {
         });
     }
     if list.is_empty() {
-        return Err(format!("list has no apps ({})", describe(items)));
+        let head: String = String::from_utf8_lossy(&bytes[..bytes.len().min(60)]).chars().filter(|c| !c.is_control()).collect();
+        return Err(format!("list has no apps ({}; {} bytes: {head})", describe(items), bytes.len()));
     }
     Ok(list)
 }

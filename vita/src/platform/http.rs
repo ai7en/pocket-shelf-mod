@@ -61,6 +61,9 @@ const IO_TIMEOUT: Duration = Duration::from_secs(30);
 /// thread stack is too small for it.
 const WORKER_STACK: usize = 512 * 1024;
 const USER_AGENT: &str = "PocketShelf/1.0 (PS Vita)";
+/// VitaDB answers an empty list to an agent it does not know; VitaDB Downloader
+/// sends this browser string.
+const VITADB_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.36";
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 /// A VPK is a ZIP file: its first local file header.
 const ZIP_SIGNATURE: [u8; 4] = [b'P', b'K', 3, 4];
@@ -297,8 +300,9 @@ fn open(url: &str, auth: &str) -> Result<(BufReader<StreamOwned<ClientConnection
     let name = ServerName::try_from(host.clone()).map_err(|_| String::from("host name"))?;
     let session = ClientConnection::new(config, name).map_err(|error| format!("tls {error}"))?;
     let mut stream = StreamOwned::new(session, socket);
+    let agent = if host.ends_with("rinnegatamante.eu") { VITADB_AGENT } else { USER_AGENT };
     let mut request = format!(
-        "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: {USER_AGENT}\r\nAccept: */*\r\nConnection: close\r\n"
+        "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: {agent}\r\nAccept: */*\r\nConnection: close\r\n"
     );
     if !auth.is_empty() {
         request.push_str(&format!("Authorization: {auth}\r\n"));
