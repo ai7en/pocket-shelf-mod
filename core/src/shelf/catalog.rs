@@ -68,7 +68,8 @@ pub fn count_updates(list: &[CatalogApp]) -> usize {
 }
 
 impl Shelf {
-    /// The rows: updates first, then missing titles, each by name.
+    /// The rows: what can be installed first (updates, then missing titles), then
+    /// what needs data files, each by name.
     fn catalog_rows(&self) -> Vec<(CatalogApp, Kind)> {
         let Some(list) = &self.catalog_list else { return Vec::new() };
         let missing: HashSet<String> = self.to_reinstall().into_iter().map(|(id, _)| id).collect();
@@ -80,7 +81,7 @@ impl Shelf {
                 _ => None,
             })
             .collect();
-        rows.sort_by_key(|(app, kind)| (*kind == Kind::Missing, app.name.to_lowercase()));
+        rows.sort_by_key(|(app, kind)| (app.data, *kind == Kind::Missing, app.name.to_lowercase()));
         rows
     }
 
@@ -246,10 +247,13 @@ impl Shelf {
         drawer.index = first;
         drawer.selectable = true;
         for (i, (app, kind)) in rows.iter().enumerate().skip(first).take(ROWS) {
-            let value = match kind {
+            let mut value = match kind {
                 Kind::Update => fill(t.catalog_tag_update, &[("installed", app.installed.as_deref().unwrap_or("")), ("version", &app.version)]),
                 Kind::Missing => fill(t.catalog_tag_missing, &[("version", &app.version)]),
             };
+            if app.data {
+                value.push_str(" +data");
+            }
             // The name takes what the version tag leaves, so the tag is not cut.
             let room = (drawer.w - 32.0 - gfx.measure(Role::BodyBold, &value) - 24.0).max(120.0);
             let label = gfx.fit(Role::BodyBold, &app.name, room);
