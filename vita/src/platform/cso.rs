@@ -289,7 +289,8 @@ mod tests {
         let mut image = Cso::open(Cursor::new(out.into_inner())).unwrap();
         assert_eq!(image.total, data.len() as u64);
         let mut restored = Vec::new();
-        decompress(&mut image, image.total, &mut restored, &mut |_| true).unwrap();
+        let total = image.total;
+        decompress(&mut image, total, &mut restored, &mut |_| true).unwrap();
         assert!(restored == data);
         let mut stopped = Vec::new();
         assert_eq!(decompress(&mut image, data.len() as u64, &mut stopped, &mut |_| false), Err(String::from("cancelled")));
