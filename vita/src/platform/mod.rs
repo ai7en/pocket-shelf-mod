@@ -12,6 +12,7 @@ pub mod appdb;
 pub mod art;
 pub mod autostart;
 pub mod backdrop;
+pub mod cso;
 pub mod dds;
 pub mod gamedb;
 pub mod http;

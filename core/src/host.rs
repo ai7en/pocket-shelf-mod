@@ -338,6 +338,9 @@ pub enum GameWork {
     /// Copy `ux0:user/00/savedata/<id>` to `backup/savedata/<id>` in the data
     /// folder; the answer holds the bytes copied.
     BackupSaves,
+    /// Compress the game's `.iso` disc image to a `.cso` beside it, check
+    /// the copy and delete the ISO; the answer holds the bytes saved.
+    CompressIso,
 }
 
 pub enum Event {
@@ -662,6 +665,23 @@ pub trait Host {
     fn game_work(&mut self, _id: &str, _work: GameWork, _data: &str) -> bool {
         false
     }
+
+    /// Whether the game is a PSP disc image in an `.iso` file that
+    /// [`GameWork::CompressIso`] can compress. A lookup in the title list,
+    /// no file access.
+    fn iso_compressible(&mut self, _id: &str) -> bool {
+        false
+    }
+
+    /// How far a running [`GameWork::CompressIso`] has come, in percent;
+    /// `None` when none runs.
+    fn iso_progress(&mut self) -> Option<u8> {
+        None
+    }
+
+    /// Stop a running [`GameWork::CompressIso`]; the answer is an error and
+    /// the ISO stays.
+    fn iso_cancel(&mut self) {}
 
     /// The names of the folders in `ux0:data`, on a worker thread; answered
     /// with [`Event::DataFolders`]. False when this host cannot.

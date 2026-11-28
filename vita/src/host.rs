@@ -725,6 +725,18 @@ impl Host for VitaHost {
         true
     }
 
+    fn iso_compressible(&mut self, id: &str) -> bool {
+        unsafe { crate::platform::installed::iso_image(id) }.is_some()
+    }
+
+    fn iso_progress(&mut self) -> Option<u8> {
+        crate::platform::gamework::iso_progress()
+    }
+
+    fn iso_cancel(&mut self) {
+        crate::platform::gamework::iso_cancel();
+    }
+
     fn plugin_state(&mut self) -> PluginState {
         match crate::platform::pspemu::plugin_state() {
             "noAdrenaline" => PluginState::NoAdrenaline,

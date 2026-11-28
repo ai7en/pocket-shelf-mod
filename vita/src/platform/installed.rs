@@ -1096,6 +1096,13 @@ pub unsafe fn classic_files(title_id: &str) -> Option<crate::platform::pspemu::F
     })
 }
 
+/// A PSP game's disc image path under the memory stick when it is an `.iso`
+/// file (one `cso` compression can replace); None for any other title.
+pub unsafe fn iso_image(title_id: &str) -> Option<String> {
+    let item = find(title_id).filter(|item| item.adrenaline)?;
+    item.image.clone().filter(|path| path.to_ascii_lowercase().ends_with(".iso"))
+}
+
 /// The listed titles as the app sees them, in scan order.
 pub unsafe fn infos() -> Vec<shelf_core::host::TitleInfo> {
     let installed = standalone_installed();

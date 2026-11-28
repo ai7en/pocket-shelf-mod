@@ -73,6 +73,8 @@ pub(super) enum Row {
     /// Pick the folder of `ux0:data` that holds the app's files; shown once
     /// the host has measured the folders.
     DataFolder,
+    /// Compress the game's ISO to a CSO; only for a game in an `.iso` file.
+    CompressIso,
     /// Remove the manual and the files a patch replaces (Vita games).
     Shrink,
     /// Uninstall the game.
@@ -155,6 +157,11 @@ pub struct Editor {
     pub(super) armed: Option<Row>,
     /// A shrink or delete runs on the host.
     pub busy: bool,
+    /// The title is a PSP game in an `.iso` file the host can compress.
+    pub iso: bool,
+    /// The running work is the ISO compression: its percent is polled and
+    /// the cancel button stops it.
+    pub compressing: bool,
 }
 
 /// The art or backdrop picker: the fixed rows ("Default", then "Game icon"
@@ -270,7 +277,8 @@ impl Shelf {
             let data = self.data_folder_for(host, &id);
             host.folder_sizes(&id, &data);
         }
-        self.editor = Some(Editor { id, row: 0, note: String::new(), cores: Vec::new(), folders: None, armed: None, busy: false });
+        let iso = game.adrenaline && host.iso_compressible(&id);
+        self.editor = Some(Editor { id, row: 0, note: String::new(), cores: Vec::new(), folders: None, armed: None, busy: false, iso, compressing: false });
         self.drawer = panel::slide();
         self.drawer.set(1.0, self.now);
     }
@@ -283,7 +291,16 @@ impl Shelf {
     pub(super) fn editor_row_list(&self) -> Vec<Row> {
         let cores = self.editor_cores().is_some_and(|list| list.cores.len() > 1);
         let sizes = self.editor.as_ref().and_then(|e| e.folders);
-        self.editor_game().map(|game| editor_rows(&game, cores, sizes.as_ref())).unwrap_or_default()
+        let iso = self.editor.as_ref().is_some_and(|e| e.iso);
+        self.editor_game()
+            .map(|game| {
+                let mut rows = editor_rows(&game, cores, sizes.as_ref());
+                if iso {
+                    rows.push(Row::CompressIso);
+                }
+                rows
+            })
+            .unwrap_or_default()
     }
 
     /// The cores of the app that starts the edited title.
@@ -331,6 +348,20 @@ impl Shelf {
 
     pub(super) fn editor_input(&mut self, host: &mut dyn Host, step: Option<super::navigation::Step>, confirm: bool, cancel: bool) {
         use super::navigation::{Direction, Step as Nav};
+        // A compression shows its percent and stops on the cancel button;
+        // nothing else answers while it runs.
+        if self.editor.as_ref().is_some_and(|e| e.compressing) {
+            if cancel {
+                host.iso_cancel();
+            }
+            if let Some(percent) = host.iso_progress() {
+                let text = fill(self.t().compressing, &[("percent", &percent.to_string())]);
+                if let Some(editor) = &mut self.editor {
+                    editor.note = text;
+                }
+            }
+            return;
+        }
         let rows = self.editor_row_list();
         let Some(editor) = &mut self.editor else { return };
         let count = rows.len().max(1);
@@ -378,7 +409,7 @@ impl Shelf {
                 Row::Folder(_) => {}
                 Row::BackupSaves => self.backup_saves_press(host),
                 Row::DataFolder => self.open_data_folder(host),
-                Row::Shrink | Row::Delete | Row::DeleteWithData => self.game_work_press(host, row),
+                Row::Shrink | Row::Delete | Row::DeleteWithData | Row::CompressIso => self.game_work_press(host, row),
             }
         } else if cancel {
             self.editor = None;
@@ -486,6 +517,7 @@ impl Shelf {
         let (work, ask) = match row {
             Row::Shrink => (GameWork::Shrink, t.confirm_shrink),
             Row::Delete => (GameWork::Delete, t.confirm_delete),
+            Row::CompressIso => (GameWork::CompressIso, t.confirm_compress),
             _ => (GameWork::DeleteWithData, t.confirm_delete_data),
         };
         if editor.armed != Some(row) {
@@ -493,7 +525,7 @@ impl Shelf {
             editor.note = fill(ask, &[("name", &game.title)]);
             // What the work frees, when the host has measured the folders.
             let freed = editor.folders.map_or(0, |f| match work {
-                GameWork::Shrink | GameWork::BackupSaves => 0,
+                GameWork::Shrink | GameWork::BackupSaves | GameWork::CompressIso => 0,
                 GameWork::Delete => f.app.unwrap_or(0),
                 GameWork::DeleteWithData => f.app.unwrap_or(0) + f.data.unwrap_or(0) + f.repatch.unwrap_or(0),
             });
@@ -528,7 +560,8 @@ impl Shelf {
         editor.armed = None;
         if host.game_work(&game.id, work, &data) {
             editor.busy = true;
-            editor.note = t.working.to_string();
+            editor.compressing = work == GameWork::CompressIso;
+            editor.note = if editor.compressing { fill(t.compressing, &[("percent", "0")]) } else { t.working.to_string() };
         } else {
             editor.note = fill(t.failed, &[("reason", "unavailable")]);
         }
@@ -551,7 +584,14 @@ impl Shelf {
             return;
         };
         editor.busy = false;
+        editor.compressing = false;
         match (work, result) {
+            (GameWork::CompressIso, Ok(bytes)) => {
+                // The image's name changed: the titles are read again.
+                editor.iso = false;
+                editor.note = fill(t.compress_done, &[("size", &format_size(bytes))]);
+                host.rescan_some(vec![crate::host::ScanPhase::Images]);
+            }
             (GameWork::Shrink, Ok(0)) => editor.note = t.shrink_none.to_string(),
             (GameWork::Shrink, Ok(bytes)) => editor.note = fill(t.shrink_done, &[("size", &format_size(bytes))]),
             (GameWork::BackupSaves, Ok(bytes)) => editor.note = fill(t.saves_backed_up, &[("size", &format_size(bytes))]),
@@ -649,6 +689,7 @@ impl Shelf {
                 Row::Folder(folder) => (folder.label(), folder.size(&folders).map(format_size).unwrap_or_default(), Step::None),
                 Row::BackupSaves => (t.backup_saves, String::new(), Step::None),
                 Row::DataFolder => (t.data_folder, fit(gfx, &chosen_data), Step::None),
+                Row::CompressIso => (t.compress_iso, String::new(), Step::None),
                 Row::Shrink => (t.shrink, String::new(), Step::None),
                 Row::Delete => (t.delete_game, String::new(), Step::None),
                 Row::DeleteWithData => (t.delete_game_data, String::new(), Step::None),

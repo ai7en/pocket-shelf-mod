@@ -7,6 +7,8 @@
 pub mod accent;
 #[path = "../../vita/src/platform/adrenaline_config.rs"]
 pub mod adrenaline_config;
+#[path = "../../vita/src/platform/cso.rs"]
+pub mod cso;
 #[path = "../../vita/src/platform/dds.rs"]
 pub mod dds;
 #[path = "../../vita/src/platform/emu4vita.rs"]

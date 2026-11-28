@@ -37,7 +37,7 @@ fn ms0() -> &'static str {
 }
 
 /// A path on the memory stick, such as `ISO/Game.cso`, as the Vita sees it.
-fn on_stick(path: &str) -> String {
+pub fn on_stick(path: &str) -> String {
     format!("{}/{path}", ms0())
 }
 /// `PARAM.SFO` sections are a few KiB; anything larger is not one.

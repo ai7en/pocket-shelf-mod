@@ -13,12 +13,18 @@
 //!   uses), after closing the game when it runs.
 //! - **Back up saves** copies `ux0:user/00/savedata/<id>` to `backup/savedata/<id>`
 //!   in the data folder, replacing the last copy after the new one is whole.
+//! - **Compress ISO** writes `ISO/<name>.cso.part` from `ISO/<name>.iso`
+//!   (`cso.rs`, two threads), reads the part file back through the image
+//!   reader and compares every block's crc32 with the source's, renames it to
+//!   `<name>.cso` and deletes the ISO. A failure or a cancel removes the part
+//!   file and leaves the ISO.
 //! - **Delete with data** also deletes `ux0:data/<id>` and `ux0:rePatch/<id>`.
 //!   A homebrew that keeps its data under another name leaves that folder.
 
 use std::ffi::CString;
 use std::fs;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::io::BufReader;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use shelf_core::host::GameWork;
 
@@ -31,6 +37,27 @@ const KEEP: [&str; 3] = ["sce_sys", "eboot.bin", "sce_module"];
 
 /// One job runs at a time.
 static BUSY: AtomicBool = AtomicBool::new(false);
+
+/// Percent of a running ISO compression; [`IDLE`] when none runs.
+static PERCENT: AtomicU8 = AtomicU8::new(IDLE);
+const IDLE: u8 = u8::MAX;
+/// Set to stop a running ISO compression.
+static CANCEL: AtomicBool = AtomicBool::new(false);
+/// Deflate level and threads of the ISO compression.
+const CSO_LEVEL: u8 = 3;
+const CSO_THREADS: usize = 2;
+/// Share of the percent the compression takes; the check of the copy takes the rest.
+const COMPRESS_SHARE: u64 = 90;
+
+/// How far the ISO compression has come, in percent.
+pub fn iso_progress() -> Option<u8> {
+    Some(PERCENT.load(Ordering::Relaxed)).filter(|percent| *percent != IDLE)
+}
+
+/// Stop the running ISO compression.
+pub fn iso_cancel() {
+    CANCEL.store(true, Ordering::Relaxed);
+}
 
 /// Take the busy flag; false while a job runs.
 pub fn begin() -> bool {
@@ -64,6 +91,7 @@ pub fn run(id: &str, work: GameWork, data: &str) -> Result<u64, String> {
         GameWork::Shrink => shrink(id),
         GameWork::BackupSaves => backup_saves(id),
         GameWork::Delete => uninstall(id).map(|()| 0),
+        GameWork::CompressIso => compress_iso(id),
         GameWork::DeleteWithData => {
             uninstall(id)?;
             for folder in [format!("ux0:data/{data}"), format!("ux0:rePatch/{id}")] {
@@ -84,6 +112,68 @@ pub fn run(id: &str, work: GameWork, data: &str) -> Result<u64, String> {
         Err(error) => log_line(&format!("game work {work:?} {id}: failed: {error}")),
     }
     result
+}
+
+/// Compress the game's `.iso` to a `.cso` beside it and delete the ISO once
+/// the copy reads back equal. The bytes saved.
+fn compress_iso(id: &str) -> Result<u64, String> {
+    let rel = unsafe { super::installed::iso_image(id) }.ok_or_else(|| String::from("no image"))?;
+    let source = super::pspemu::on_stick(&rel);
+    let stem = &source[..source.len() - ".iso".len()];
+    let (target, part) = (format!("{stem}.cso"), format!("{stem}.cso.part"));
+    if fs::metadata(&target).is_ok() {
+        return Err(String::from("cso exists"));
+    }
+    let total = fs::metadata(&source).map_err(|_| String::from("open"))?.len();
+    if total == 0 {
+        return Err(String::from("empty image"));
+    }
+    // The size of the copy is not known before: a game rarely halves, and a
+    // write that fails for room is cleaned up below.
+    if super::storage::space().is_some_and(|(free, _)| free < total / 2 + 32 * 1024 * 1024) {
+        return Err(String::from("not enough space"));
+    }
+    PERCENT.store(0, Ordering::Relaxed);
+    CANCEL.store(false, Ordering::Relaxed);
+    let checked = compress_and_check(&source, &part, total);
+    PERCENT.store(IDLE, Ordering::Relaxed);
+    if let Err(error) = checked {
+        let _ = fs::remove_file(&part);
+        return Err(error);
+    }
+    if fs::rename(&part, &target).is_err() {
+        let _ = fs::remove_file(&part);
+        return Err(String::from("rename"));
+    }
+    let packed = fs::metadata(&target).map(|meta| meta.len()).unwrap_or(total);
+    if fs::remove_file(&source).is_err() {
+        // Two images of one game would both be listed.
+        let _ = fs::remove_file(&target);
+        return Err(String::from("remove iso"));
+    }
+    Ok(total.saturating_sub(packed))
+}
+
+/// Write `part` from `source` and compare it with the source block by block.
+fn compress_and_check(source: &str, part: &str, total: u64) -> Result<(), String> {
+    use super::iso::Sectors;
+    let input = fs::File::open(source).map_err(|_| String::from("open"))?;
+    let output = fs::File::create(part).map_err(|_| String::from("create"))?;
+    let mut input = BufReader::with_capacity(256 * 1024, input);
+    let mut output = std::io::BufWriter::with_capacity(256 * 1024, output);
+    let crcs = super::cso::compress(&mut input, total, &mut output, CSO_LEVEL, CSO_THREADS, &mut |read| {
+        PERCENT.store((read * COMPRESS_SHARE / total).min(COMPRESS_SHARE) as u8, Ordering::Relaxed);
+        !CANCEL.load(Ordering::Relaxed)
+    })?;
+    let file = output.into_inner().map_err(|_| String::from("writeCso"))?;
+    let _ = file.sync_all();
+    drop(file);
+    let mut image = super::iso::Cso::open(BufReader::with_capacity(256 * 1024, fs::File::open(part).map_err(|_| String::from("open"))?))?;
+    let blocks = crcs.len() as u64;
+    super::cso::verify(&mut |number, out| image.read(number, 1, out), &crcs, &mut |done| {
+        PERCENT.store((COMPRESS_SHARE + done * (100 - COMPRESS_SHARE) / blocks).min(100) as u8, Ordering::Relaxed);
+        !CANCEL.load(Ordering::Relaxed)
+    })
 }
 
 /// The folder of `ux0:data` a title's files are in: the title id, or the name
