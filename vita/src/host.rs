@@ -729,6 +729,10 @@ impl Host for VitaHost {
         unsafe { crate::platform::installed::iso_image(id) }.is_some()
     }
 
+    fn cso_decompressible(&mut self, id: &str) -> bool {
+        unsafe { crate::platform::installed::cso_image(id) }.is_some()
+    }
+
     fn iso_progress(&mut self) -> Option<u8> {
         crate::platform::gamework::iso_progress()
     }

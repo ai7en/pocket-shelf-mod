@@ -982,6 +982,7 @@ impl Host for FakeHost {
             shelf_core::host::GameWork::Shrink => 212 * 1024 * 1024,
             shelf_core::host::GameWork::BackupSaves => 18_874_368,
             shelf_core::host::GameWork::CompressIso => 310 * 1024 * 1024,
+            shelf_core::host::GameWork::DecompressCso => 310 * 1024 * 1024,
             _ => 0,
         };
         self.later.push(Event::GameWork(id.to_string(), work, Ok(freed)));

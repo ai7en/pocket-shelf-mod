@@ -80,7 +80,9 @@ pub fn run(id: &str, work: GameWork, data: &str) -> Result<u64, String> {
     if !valid_id(id) {
         return Err(String::from("title id"));
     }
-    let data = data_folder(id, data)?;
+    // The disc image work takes the deflate level where the others take a folder.
+    let level: u8 = if work == GameWork::CompressIso { data.parse().unwrap_or(CSO_LEVEL).clamp(1, 9) } else { CSO_LEVEL };
+    let data = if matches!(work, GameWork::CompressIso | GameWork::DecompressCso) { String::new() } else { data_folder(id, data)? };
     if id == super::installed::SELF_TITLE_ID {
         return Err(String::from("this app"));
     }
@@ -91,7 +93,8 @@ pub fn run(id: &str, work: GameWork, data: &str) -> Result<u64, String> {
         GameWork::Shrink => shrink(id),
         GameWork::BackupSaves => backup_saves(id),
         GameWork::Delete => uninstall(id).map(|()| 0),
-        GameWork::CompressIso => compress_iso(id),
+        GameWork::CompressIso => compress_iso(id, level),
+        GameWork::DecompressCso => decompress_cso(id),
         GameWork::DeleteWithData => {
             uninstall(id)?;
             for folder in [format!("ux0:data/{data}"), format!("ux0:rePatch/{id}")] {
@@ -116,7 +119,7 @@ pub fn run(id: &str, work: GameWork, data: &str) -> Result<u64, String> {
 
 /// Compress the game's `.iso` to a `.cso` beside it and delete the ISO once
 /// the copy reads back equal. The bytes saved.
-fn compress_iso(id: &str) -> Result<u64, String> {
+fn compress_iso(id: &str, level: u8) -> Result<u64, String> {
     let rel = unsafe { super::installed::iso_image(id) }.ok_or_else(|| String::from("no image"))?;
     let source = super::pspemu::on_stick(&rel);
     let stem = &source[..source.len() - ".iso".len()];
@@ -135,7 +138,7 @@ fn compress_iso(id: &str) -> Result<u64, String> {
     }
     PERCENT.store(0, Ordering::Relaxed);
     CANCEL.store(false, Ordering::Relaxed);
-    let checked = compress_and_check(&source, &part, total);
+    let checked = compress_and_check(&source, &part, total, level);
     PERCENT.store(IDLE, Ordering::Relaxed);
     if let Err(error) = checked {
         let _ = fs::remove_file(&part);
@@ -154,14 +157,60 @@ fn compress_iso(id: &str) -> Result<u64, String> {
     Ok(total.saturating_sub(packed))
 }
 
+/// Unpack the game's `.cso` to an `.iso` beside it and delete the CSO once
+/// the ISO has the size the header names. The bytes the ISO takes more.
+fn decompress_cso(id: &str) -> Result<u64, String> {
+    use super::iso::Cso;
+    let rel = unsafe { super::installed::cso_image(id) }.ok_or_else(|| String::from("no image"))?;
+    let source = super::pspemu::on_stick(&rel);
+    let stem = &source[..source.len() - ".cso".len()];
+    let (target, part) = (format!("{stem}.iso"), format!("{stem}.iso.part"));
+    if fs::metadata(&target).is_ok() {
+        return Err(String::from("iso exists"));
+    }
+    let mut image = Cso::open(BufReader::with_capacity(256 * 1024, fs::File::open(&source).map_err(|_| String::from("open"))?))?;
+    let total = image.total;
+    if super::storage::space().is_some_and(|(free, _)| free < total + 32 * 1024 * 1024) {
+        return Err(String::from("not enough space"));
+    }
+    PERCENT.store(0, Ordering::Relaxed);
+    CANCEL.store(false, Ordering::Relaxed);
+    let written = (|| {
+        let mut output = std::io::BufWriter::with_capacity(256 * 1024, fs::File::create(&part).map_err(|_| String::from("create"))?);
+        super::cso::decompress(&mut image, total, &mut output, &mut |done| {
+            PERCENT.store((done * 100 / total).min(100) as u8, Ordering::Relaxed);
+            !CANCEL.load(Ordering::Relaxed)
+        })?;
+        let file = output.into_inner().map_err(|_| String::from("writeIso"))?;
+        let _ = file.sync_all();
+        let size = file.metadata().map(|meta| meta.len()).unwrap_or(0);
+        if size == total { Ok(()) } else { Err(String::from("shortIso")) }
+    })();
+    PERCENT.store(IDLE, Ordering::Relaxed);
+    if let Err(error) = written {
+        let _ = fs::remove_file(&part);
+        return Err(error);
+    }
+    if fs::rename(&part, &target).is_err() {
+        let _ = fs::remove_file(&part);
+        return Err(String::from("rename"));
+    }
+    let packed = fs::metadata(&source).map(|meta| meta.len()).unwrap_or(0);
+    if fs::remove_file(&source).is_err() {
+        let _ = fs::remove_file(&target);
+        return Err(String::from("remove cso"));
+    }
+    Ok(total.saturating_sub(packed))
+}
+
 /// Write `part` from `source` and compare it with the source block by block.
-fn compress_and_check(source: &str, part: &str, total: u64) -> Result<(), String> {
+fn compress_and_check(source: &str, part: &str, total: u64, level: u8) -> Result<(), String> {
     use super::iso::Sectors;
     let input = fs::File::open(source).map_err(|_| String::from("open"))?;
     let output = fs::File::create(part).map_err(|_| String::from("create"))?;
     let mut input = BufReader::with_capacity(256 * 1024, input);
     let mut output = std::io::BufWriter::with_capacity(256 * 1024, output);
-    let crcs = super::cso::compress(&mut input, total, &mut output, CSO_LEVEL, CSO_THREADS, &mut |read| {
+    let crcs = super::cso::compress(&mut input, total, &mut output, level, CSO_THREADS, &mut |read| {
         PERCENT.store((read * COMPRESS_SHARE / total).min(COMPRESS_SHARE) as u8, Ordering::Relaxed);
         !CANCEL.load(Ordering::Relaxed)
     })?;
@@ -213,7 +262,7 @@ pub fn folder_sizes(id: &str, data: &str) -> shelf_core::host::FolderSizes {
         files(&folder, "", &mut found);
         Some(found.iter().map(|(_, bytes)| bytes).sum::<u64>())
     };
-    let image = unsafe { super::installed::iso_image(id) }.and_then(|rel| fs::metadata(super::pspemu::on_stick(&rel)).ok()).map(|meta| meta.len());
+    let image = unsafe { super::installed::iso_image(id).or_else(|| super::installed::cso_image(id)) }.and_then(|rel| fs::metadata(super::pspemu::on_stick(&rel)).ok()).map(|meta| meta.len());
     shelf_core::host::FolderSizes { app: size("ux0:app"), data: size("ux0:data"), repatch: size("ux0:rePatch"), savedata: size("ux0:user/00/savedata"), image }
 }
 

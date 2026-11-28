@@ -17,6 +17,10 @@ use crate::library::settings::ScrapeSource;
 use crate::shapes::Symbol;
 use crate::text::Role;
 
+/// The deflate levels of Fast, Normal and Best. Level 9 takes the Vita's CPU
+/// several times as long as level 1 for a few percent more.
+pub(super) const CSO_LEVELS: [u8; 3] = [1, 5, 9];
+
 /// The folders of a game whose size the editor shows, one row each.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Folder {
@@ -73,8 +77,12 @@ pub(super) enum Row {
     /// Pick the folder of `ux0:data` that holds the app's files; shown once
     /// the host has measured the folders.
     DataFolder,
+    /// How hard the ISO is compressed: fast, normal or best.
+    CsoLevel,
     /// Compress the game's ISO to a CSO; only for a game in an `.iso` file.
     CompressIso,
+    /// Unpack the game's CSO to an ISO; only for a game in a `.cso` file.
+    DecompressCso,
     /// Remove the manual and the files a patch replaces (Vita games).
     Shrink,
     /// Uninstall the game.
@@ -159,6 +167,12 @@ pub struct Editor {
     pub busy: bool,
     /// The title is a PSP game in an `.iso` file the host can compress.
     pub iso: bool,
+    /// The title is a PSP game in a `.cso` file the host can unpack.
+    pub cso: bool,
+    /// The chosen compression: an index into [`CSO_LEVELS`].
+    pub level: usize,
+    /// The running work unpacks instead of compressing.
+    pub unpacking: bool,
     /// The running work is the ISO compression: its percent is polled and
     /// the cancel button stops it.
     pub compressing: bool,
@@ -270,15 +284,16 @@ impl Shelf {
         // frame, and its Core row shows once they come.
         let id = game.id.to_string();
         let iso = game.adrenaline && host.iso_compressible(&id);
+        let cso = game.adrenaline && host.cso_decompressible(&id);
         if game.opens.retroarch || game.opens.emu4vita {
             host.cores(&id);
         }
         // The folders' sizes are walked off the frame too.
-        if (iso || game.platform == crate::library::categories::Platform::Vita) && *game.id != *crate::autostart::SELF_ID {
+        if ((iso || cso) || game.platform == crate::library::categories::Platform::Vita) && *game.id != *crate::autostart::SELF_ID {
             let data = self.data_folder_for(host, &id);
             host.folder_sizes(&id, &data);
         }
-        self.editor = Some(Editor { id, row: 0, note: String::new(), cores: Vec::new(), folders: None, armed: None, busy: false, iso, compressing: false });
+        self.editor = Some(Editor { id, row: 0, note: String::new(), cores: Vec::new(), folders: None, armed: None, busy: false, iso, cso, level: 0, compressing: false, unpacking: false });
         self.drawer = panel::slide();
         self.drawer.set(1.0, self.now);
     }
@@ -291,12 +306,16 @@ impl Shelf {
     pub(super) fn editor_row_list(&self) -> Vec<Row> {
         let cores = self.editor_cores().is_some_and(|list| list.cores.len() > 1);
         let sizes = self.editor.as_ref().and_then(|e| e.folders);
-        let iso = self.editor.as_ref().is_some_and(|e| e.iso);
+        let (iso, cso) = self.editor.as_ref().map_or((false, false), |e| (e.iso, e.cso));
         self.editor_game()
             .map(|game| {
                 let mut rows = editor_rows(&game, cores, sizes.as_ref());
                 if iso {
+                    rows.push(Row::CsoLevel);
                     rows.push(Row::CompressIso);
+                }
+                if cso {
+                    rows.push(Row::DecompressCso);
                 }
                 rows
             })
@@ -355,7 +374,9 @@ impl Shelf {
                 host.iso_cancel();
             }
             if let Some(percent) = host.iso_progress() {
-                let text = fill(self.t().compressing, &[("percent", &percent.to_string())]);
+                let unpacking = self.editor.as_ref().is_some_and(|e| e.unpacking);
+                let ask = if unpacking { self.t().decompressing } else { self.t().compressing };
+                let text = fill(ask, &[("percent", &percent.to_string())]);
                 if let Some(editor) = &mut self.editor {
                     editor.note = text;
                 }
@@ -387,6 +408,7 @@ impl Shelf {
                     Row::OpenWith => self.change_open_with(host, delta),
                     Row::Core => self.change_core(host, delta),
                     Row::FindArt => self.change_scraper(host, delta),
+                    Row::CsoLevel => self.change_level(delta),
                     _ => {}
                 }
             }
@@ -407,13 +429,20 @@ impl Shelf {
                 Row::FindArt => self.start_online(host),
                 Row::Reset => self.reset_game(host),
                 Row::Folder(_) => {}
+                Row::CsoLevel => self.change_level(1),
                 Row::BackupSaves => self.backup_saves_press(host),
                 Row::DataFolder => self.open_data_folder(host),
-                Row::Shrink | Row::Delete | Row::DeleteWithData | Row::CompressIso => self.game_work_press(host, row),
+                Row::Shrink | Row::Delete | Row::DeleteWithData | Row::CompressIso | Row::DecompressCso => self.game_work_press(host, row),
             }
         } else if cancel {
             self.editor = None;
             self.after_change();
+        }
+    }
+
+    fn change_level(&mut self, delta: i32) {
+        if let Some(editor) = &mut self.editor {
+            editor.level = (editor.level as i32 + delta).rem_euclid(CSO_LEVELS.len() as i32) as usize;
         }
     }
 
@@ -509,8 +538,12 @@ impl Shelf {
         use crate::host::GameWork;
         let Some(game) = self.editor_game() else { return };
         let t = self.t();
-        let data = self.data_folder_for(host, &game.id);
+        let mut data = self.data_folder_for(host, &game.id);
         let Some(editor) = &mut self.editor else { return };
+        // A compression takes its deflate level where the others take a folder.
+        if row == Row::CompressIso {
+            data = CSO_LEVELS[editor.level.min(CSO_LEVELS.len() - 1)].to_string();
+        }
         if editor.busy {
             return;
         }
@@ -518,6 +551,7 @@ impl Shelf {
             Row::Shrink => (GameWork::Shrink, t.confirm_shrink),
             Row::Delete => (GameWork::Delete, t.confirm_delete),
             Row::CompressIso => (GameWork::CompressIso, t.confirm_compress),
+            Row::DecompressCso => (GameWork::DecompressCso, t.confirm_decompress),
             _ => (GameWork::DeleteWithData, t.confirm_delete_data),
         };
         if editor.armed != Some(row) {
@@ -526,7 +560,7 @@ impl Shelf {
             // What the work frees, when the host has measured the folders.
             let freed = editor.folders.map_or(0, |f| match work {
                 GameWork::Shrink | GameWork::BackupSaves => 0,
-                GameWork::CompressIso => f.image.unwrap_or(0),
+                GameWork::CompressIso | GameWork::DecompressCso => f.image.unwrap_or(0),
                 GameWork::Delete => f.app.unwrap_or(0),
                 GameWork::DeleteWithData => f.app.unwrap_or(0) + f.data.unwrap_or(0) + f.repatch.unwrap_or(0),
             });
@@ -534,7 +568,7 @@ impl Shelf {
                 editor.note = format!("{} ({})", editor.note, format_size(freed));
             }
             // The folders the work removes, by path.
-            if let Some(f) = editor.folders.filter(|_| !matches!(work, GameWork::Shrink | GameWork::CompressIso)) {
+            if let Some(f) = editor.folders.filter(|_| !matches!(work, GameWork::Shrink | GameWork::CompressIso | GameWork::DecompressCso)) {
                 let id = &game.id;
                 let mut paths = Vec::new();
                 if f.app.is_some() {
@@ -561,8 +595,15 @@ impl Shelf {
         editor.armed = None;
         if host.game_work(&game.id, work, &data) {
             editor.busy = true;
-            editor.compressing = work == GameWork::CompressIso;
-            editor.note = if editor.compressing { fill(t.compressing, &[("percent", "0")]) } else { t.working.to_string() };
+            editor.compressing = matches!(work, GameWork::CompressIso | GameWork::DecompressCso);
+            editor.unpacking = work == GameWork::DecompressCso;
+            editor.note = if editor.unpacking {
+                fill(t.decompressing, &[("percent", "0")])
+            } else if editor.compressing {
+                fill(t.compressing, &[("percent", "0")])
+            } else {
+                t.working.to_string()
+            };
         } else {
             editor.note = fill(t.failed, &[("reason", "unavailable")]);
         }
@@ -587,6 +628,12 @@ impl Shelf {
         editor.busy = false;
         editor.compressing = false;
         match (work, result) {
+            (GameWork::DecompressCso, Ok(bytes)) => {
+                editor.cso = false;
+                editor.folders = None;
+                editor.note = fill(t.decompress_done, &[("size", &format_size(bytes))]);
+                host.rescan_some(vec![crate::host::ScanPhase::Images]);
+            }
             (GameWork::CompressIso, Ok(bytes)) => {
                 // The image's name changed: the titles are read again.
                 editor.iso = false;
@@ -691,7 +738,12 @@ impl Shelf {
                 Row::Folder(folder) => (folder.label(), folder.size(&folders).map(format_size).unwrap_or_default(), Step::None),
                 Row::BackupSaves => (t.backup_saves, String::new(), Step::None),
                 Row::DataFolder => (t.data_folder, fit(gfx, &chosen_data), Step::None),
+                Row::CsoLevel => {
+                    let level = self.editor.as_ref().map_or(0, |e| e.level);
+                    (t.cso_level, [t.level_fast, t.level_normal, t.level_best][level.min(2)].to_string(), Step::Both)
+                }
                 Row::CompressIso => (t.compress_iso, folders.image.map(format_size).unwrap_or_default(), Step::None),
+                Row::DecompressCso => (t.decompress_cso, folders.image.map(format_size).unwrap_or_default(), Step::None),
                 Row::Shrink => (t.shrink, String::new(), Step::None),
                 Row::Delete => (t.delete_game, String::new(), Step::None),
                 Row::DeleteWithData => (t.delete_game_data, String::new(), Step::None),

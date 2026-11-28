@@ -343,6 +343,9 @@ pub enum GameWork {
     /// Compress the game's `.iso` disc image to a `.cso` beside it, check
     /// the copy and delete the ISO; the answer holds the bytes saved.
     CompressIso,
+    /// The reverse: unpack the game's `.cso` to an `.iso` beside it and delete
+    /// the CSO; the answer holds the bytes the ISO takes more.
+    DecompressCso,
 }
 
 pub enum Event {
@@ -672,6 +675,12 @@ pub trait Host {
     /// [`GameWork::CompressIso`] can compress. A lookup in the title list,
     /// no file access.
     fn iso_compressible(&mut self, _id: &str) -> bool {
+        false
+    }
+
+    /// Whether the game is a PSP disc image in a `.cso` file that
+    /// [`GameWork::DecompressCso`] can unpack.
+    fn cso_decompressible(&mut self, _id: &str) -> bool {
         false
     }
 

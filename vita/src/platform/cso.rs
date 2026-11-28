@@ -206,6 +206,26 @@ pub fn verify(read_sector: &mut dyn FnMut(u32, &mut Vec<u8>) -> Result<(), Strin
     Ok(())
 }
 
+/// Write the `total` bytes of `image` to `output`, a chunk of sectors at a
+/// time. `progress` gets the bytes written and returns false to stop.
+pub fn decompress<W: Write>(image: &mut dyn super::iso::Sectors, total: u64, output: &mut W, progress: &mut dyn FnMut(u64) -> bool) -> Result<(), String> {
+    const CHUNK: u64 = 256;
+    let (mut done, mut first, mut buffer) = (0u64, 0u32, Vec::new());
+    while done < total {
+        let count = (total - done).div_ceil(BLOCK as u64).min(CHUNK) as u32;
+        buffer.clear();
+        image.read(first, count, &mut buffer)?;
+        let take = (total - done).min(buffer.len() as u64) as usize;
+        output.write_all(&buffer[..take]).map_err(|_| String::from("writeIso"))?;
+        done += take as u64;
+        first += count;
+        if !progress(done) {
+            return Err(String::from("cancelled"));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,6 +277,22 @@ mod tests {
             assert_eq!(&tail[..700], &data[2048 * 300..]);
             assert!(tail[700..].iter().all(|b| *b == 0));
         }
+    }
+
+    #[test]
+    fn decompress_restores_the_image() {
+        use super::super::iso::Cso;
+        use std::io::Cursor;
+        let data = sample(2048 * 300 + 700);
+        let mut out = Cursor::new(Vec::new());
+        compress(&mut Cursor::new(&data), data.len() as u64, &mut out, 1, 2, &mut |_| true).unwrap();
+        let mut image = Cso::open(Cursor::new(out.into_inner())).unwrap();
+        assert_eq!(image.total, data.len() as u64);
+        let mut restored = Vec::new();
+        decompress(&mut image, image.total, &mut restored, &mut |_| true).unwrap();
+        assert!(restored == data);
+        let mut stopped = Vec::new();
+        assert_eq!(decompress(&mut image, data.len() as u64, &mut stopped, &mut |_| false), Err(String::from("cancelled")));
     }
 
     #[test]

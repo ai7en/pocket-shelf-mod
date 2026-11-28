@@ -54,6 +54,8 @@ impl<R: Read + Seek> Sectors for Plain<R> {
 /// A CSO image: its index and the one block last read.
 pub struct Cso<R: Read + Seek> {
     file: R,
+    /// The image's size in bytes, from the header.
+    pub total: u64,
     version: u8,
     shift: u32,
     block_size: u32,
@@ -85,7 +87,7 @@ impl<R: Read + Seek> Cso<R> {
         let mut raw = vec![0u8; (blocks as usize + 1) * 4];
         file.read_exact(&mut raw).map_err(|_| String::from("csoIndex"))?;
         let index = raw.chunks_exact(4).map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap())).collect();
-        Ok(Cso { file, version, shift, block_size, index, cached: None })
+        Ok(Cso { file, total, version, shift, block_size, index, cached: None })
     }
 
     /// The uncompressed bytes of one block.
