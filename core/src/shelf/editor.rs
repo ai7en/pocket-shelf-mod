@@ -269,6 +269,7 @@ impl Shelf {
         // of files took 65 ms on hardware. A game's cores are read off the
         // frame, and its Core row shows once they come.
         let id = game.id.to_string();
+        let iso = game.adrenaline && host.iso_compressible(&id);
         if game.opens.retroarch || game.opens.emu4vita {
             host.cores(&id);
         }
@@ -277,7 +278,6 @@ impl Shelf {
             let data = self.data_folder_for(host, &id);
             host.folder_sizes(&id, &data);
         }
-        let iso = game.adrenaline && host.iso_compressible(&id);
         self.editor = Some(Editor { id, row: 0, note: String::new(), cores: Vec::new(), folders: None, armed: None, busy: false, iso, compressing: false });
         self.drawer = panel::slide();
         self.drawer.set(1.0, self.now);
