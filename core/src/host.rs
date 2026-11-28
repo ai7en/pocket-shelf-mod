@@ -193,6 +193,8 @@ pub struct FolderSizes {
     pub repatch: Option<u64>,
     /// `ux0:user/00/savedata/<id>`: the title's saves. Delete with data leaves them.
     pub savedata: Option<u64>,
+    /// A PSP game's `.iso` image file.
+    pub image: Option<u64>,
 }
 
 /// What a storage check found beside the installed games.

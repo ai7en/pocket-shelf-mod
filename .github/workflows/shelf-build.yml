@@ -103,7 +103,7 @@ jobs:
       - run: make build
 
       # A signed record that this workflow built the VPK from this commit;
-      # `gh attestation verify pocket-shelf.vpk -R fthdgn-gh/pocket-shelf`
+      # `gh attestation verify pocket-shelf.vpk -R ai7en/pocket-shelf-mod`
       # checks a downloaded file against it.
       - uses: actions/attest-build-provenance@v4
         with:
@@ -114,3 +114,33 @@ jobs:
           name: pocket-shelf-vpk
           path: dist/vita/pocket-shelf.vpk
           if-no-files-found: error
+
+  # A run of this workflow itself (a push to main or "Run workflow") replaces
+  # the `shelf-nightly` pre-release, which the app's update check offers. The
+  # release and nightly workflows call this one too; `github.workflow` is the
+  # caller's name there, so they publish their own way.
+  nightly:
+    needs: vpk
+    if: github.workflow == 'Pocket Shelf build' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: shelf-nightly
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pocket-shelf-vpk
+      - name: Replace the nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          short=${GITHUB_SHA::7}
+          gh release delete shelf-nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh release create shelf-nightly pocket-shelf.vpk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Retro Shelf $(date -u +%Y-%m-%d) (${short})" \
+            --notes "Built from main at ${short}. The app's update check installs this build." \
+            --prerelease --latest=false

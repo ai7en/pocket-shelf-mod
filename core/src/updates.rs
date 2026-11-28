@@ -28,7 +28,8 @@ impl BuildInfo {
     }
 }
 
-const REPOSITORY: &str = "fthdgn-gh/pocket-shelf";
+/// This fork's releases: its own builds, not the upstream's.
+const REPOSITORY: &str = "ai7en/pocket-shelf-mod";
 /// The newest releases, newest first. Ten reach past any run of betas.
 pub fn releases_url() -> String {
     format!("https://api.github.com/repos/{REPOSITORY}/releases?per_page=10")

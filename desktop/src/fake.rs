@@ -397,7 +397,7 @@ fn fake_matches(titles: &[TitleInfo], file: &str, labels: &std::collections::Has
 fn github_reply() -> String {
     let release = |tag: &str, date: &str| {
         format!(
-            r#"{{"tag_name":"{tag}","name":"Pocket Shelf {tag}","draft":false,"target_commitish":"main","published_at":"{date}T18:00:00Z","assets":[{{"name":"pocket-shelf.vpk","browser_download_url":"https://github.com/fthdgn-gh/pocket-shelf/releases/download/{tag}/pocket-shelf.vpk","size":2516582}}]}}"#
+            r#"{{"tag_name":"{tag}","name":"Pocket Shelf {tag}","draft":false,"target_commitish":"main","published_at":"{date}T18:00:00Z","assets":[{{"name":"pocket-shelf.vpk","browser_download_url":"https://github.com/ai7en/pocket-shelf-mod/releases/download/{tag}/pocket-shelf.vpk","size":2516582}}]}}"#
         )
     };
     format!("[{},{}]", release("shelf-v0.2.0-beta.1", "2026-10-27"), release("shelf-v0.1.0", "2026-10-05"))
@@ -895,7 +895,7 @@ impl Host for FakeHost {
 
     fn folder_sizes(&mut self, id: &str, _data: &str) -> bool {
         // What the renders show: a game with both folders.
-        let sizes = shelf_core::host::FolderSizes { app: Some(3_435_973_836), data: Some(1_288_490_189), repatch: Some(356_515_840), savedata: Some(18_874_368) };
+        let sizes = shelf_core::host::FolderSizes { app: Some(3_435_973_836), data: Some(1_288_490_189), repatch: Some(356_515_840), savedata: Some(18_874_368), image: None };
         self.later.push(Event::Folders(id.to_string(), sizes));
         true
     }

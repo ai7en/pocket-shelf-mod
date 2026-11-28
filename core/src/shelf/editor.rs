@@ -274,7 +274,7 @@ impl Shelf {
             host.cores(&id);
         }
         // The folders' sizes are walked off the frame too.
-        if game.platform == crate::library::categories::Platform::Vita && *game.id != *crate::autostart::SELF_ID {
+        if (iso || game.platform == crate::library::categories::Platform::Vita) && *game.id != *crate::autostart::SELF_ID {
             let data = self.data_folder_for(host, &id);
             host.folder_sizes(&id, &data);
         }
@@ -525,7 +525,8 @@ impl Shelf {
             editor.note = fill(ask, &[("name", &game.title)]);
             // What the work frees, when the host has measured the folders.
             let freed = editor.folders.map_or(0, |f| match work {
-                GameWork::Shrink | GameWork::BackupSaves | GameWork::CompressIso => 0,
+                GameWork::Shrink | GameWork::BackupSaves => 0,
+                GameWork::CompressIso => f.image.unwrap_or(0),
                 GameWork::Delete => f.app.unwrap_or(0),
                 GameWork::DeleteWithData => f.app.unwrap_or(0) + f.data.unwrap_or(0) + f.repatch.unwrap_or(0),
             });
@@ -533,7 +534,7 @@ impl Shelf {
                 editor.note = format!("{} ({})", editor.note, format_size(freed));
             }
             // The folders the work removes, by path.
-            if let Some(f) = editor.folders.filter(|_| work != GameWork::Shrink) {
+            if let Some(f) = editor.folders.filter(|_| !matches!(work, GameWork::Shrink | GameWork::CompressIso)) {
                 let id = &game.id;
                 let mut paths = Vec::new();
                 if f.app.is_some() {
@@ -589,7 +590,25 @@ impl Shelf {
             (GameWork::CompressIso, Ok(bytes)) => {
                 // The image's name changed: the titles are read again.
                 editor.iso = false;
+                editor.folders = None;
                 editor.note = fill(t.compress_done, &[("size", &format_size(bytes))]);
+                host.rescan_some(vec![crate::host::ScanPhase::Apps]);
+            }
+            return;
+        };
+        editor.busy = false;
+        editor.compressing = false;
+        match (work, result) {
+            (GameWork::CompressIso, Ok(bytes)) => {
+                // The image's name changed: the titles are read again.
+                editor.iso = false;
+                let before = editor.folders.and_then(|f| f.image).unwrap_or(0);
+                editor.folders = None;
+                editor.note = if before > bytes {
+                    format!("{} ({} → {})", fill(t.compress_done, &[("size", &format_size(bytes))]), format_size(before), format_size(before - bytes))
+                } else {
+                    fill(t.compress_done, &[("size", &format_size(bytes))])
+                };
                 host.rescan_some(vec![crate::host::ScanPhase::Images]);
             }
             (GameWork::Shrink, Ok(0)) => editor.note = t.shrink_none.to_string(),
@@ -689,7 +708,7 @@ impl Shelf {
                 Row::Folder(folder) => (folder.label(), folder.size(&folders).map(format_size).unwrap_or_default(), Step::None),
                 Row::BackupSaves => (t.backup_saves, String::new(), Step::None),
                 Row::DataFolder => (t.data_folder, fit(gfx, &chosen_data), Step::None),
-                Row::CompressIso => (t.compress_iso, String::new(), Step::None),
+                Row::CompressIso => (t.compress_iso, folders.image.map(format_size).unwrap_or_default(), Step::None),
                 Row::Shrink => (t.shrink, String::new(), Step::None),
                 Row::Delete => (t.delete_game, String::new(), Step::None),
                 Row::DeleteWithData => (t.delete_game_data, String::new(), Step::None),

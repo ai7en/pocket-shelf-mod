@@ -19,7 +19,7 @@ pub const BLOCK: usize = 2048;
 /// index shift).
 const HEADER: u64 = 0x18;
 /// Blocks read, deflated and written together.
-const BATCH: usize = 128;
+const BATCH: usize = 512;
 /// The most blocks an image may have: 4 GiB.
 const BLOCKS_MAX: u64 = 1 << 21;
 /// Stack of a deflate thread.

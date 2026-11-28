@@ -44,8 +44,8 @@ const IDLE: u8 = u8::MAX;
 /// Set to stop a running ISO compression.
 static CANCEL: AtomicBool = AtomicBool::new(false);
 /// Deflate level and threads of the ISO compression.
-const CSO_LEVEL: u8 = 3;
-const CSO_THREADS: usize = 2;
+const CSO_LEVEL: u8 = 1;
+const CSO_THREADS: usize = 3;
 /// Share of the percent the compression takes; the check of the copy takes the rest.
 const COMPRESS_SHARE: u64 = 90;
 
@@ -213,7 +213,8 @@ pub fn folder_sizes(id: &str, data: &str) -> shelf_core::host::FolderSizes {
         files(&folder, "", &mut found);
         Some(found.iter().map(|(_, bytes)| bytes).sum::<u64>())
     };
-    shelf_core::host::FolderSizes { app: size("ux0:app"), data: size("ux0:data"), repatch: size("ux0:rePatch"), savedata: size("ux0:user/00/savedata") }
+    let image = unsafe { super::installed::iso_image(id) }.and_then(|rel| fs::metadata(super::pspemu::on_stick(&rel)).ok()).map(|meta| meta.len());
+    shelf_core::host::FolderSizes { app: size("ux0:app"), data: size("ux0:data"), repatch: size("ux0:rePatch"), savedata: size("ux0:user/00/savedata"), image }
 }
 
 /// Copy `ux0:user/00/savedata/<id>` to `<data>/backup/savedata/<id>`, replacing the

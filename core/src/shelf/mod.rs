@@ -2278,7 +2278,7 @@ mod tests {
         let rows = shelf.editor_row_list();
         assert_eq!(rows[rows.len() - 5..], [editor::Row::Folder(editor::Folder::Data), editor::Row::DataFolder, editor::Row::Shrink, editor::Row::Delete, editor::Row::DeleteWithData]);
         assert!(!rows.contains(&editor::Row::BackupSaves), "no saves found, no backup row");
-        let both = crate::host::FolderSizes { app: Some(5), data: Some(2 * 1024 * 1024), repatch: Some(512 * 1024), savedata: Some(3 * 1024 * 1024) };
+        let both = crate::host::FolderSizes { app: Some(5), data: Some(2 * 1024 * 1024), repatch: Some(512 * 1024), savedata: Some(3 * 1024 * 1024), ..Default::default() };
         shelf.folders_known("PCSA00069", both);
         let rows = shelf.editor_row_list();
         let folders: Vec<_> = rows.iter().filter(|r| matches!(r, editor::Row::Folder(_))).collect();
@@ -2296,7 +2296,7 @@ mod tests {
         let (mut shelf, mut host) = setup(true, PluginState::On);
         shelf.apply_search("PCSA00069");
         press(&mut shelf, &mut host, TRIANGLE);
-        let sizes = crate::host::FolderSizes { app: Some(1024), data: Some(2048), repatch: Some(4096), savedata: Some(8192) };
+        let sizes = crate::host::FolderSizes { app: Some(1024), data: Some(2048), repatch: Some(4096), savedata: Some(8192), ..Default::default() };
         shelf.folders_known("PCSA00069", sizes);
         let go_to = |shelf: &mut Shelf, row: editor::Row| {
             let rows = shelf.editor_row_list();
