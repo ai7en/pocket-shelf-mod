@@ -106,15 +106,20 @@ impl Shelf {
         }
     }
 
-    /// At start: the updater's report when it ran.
+    /// At start: the updater's report when it ran, else the check, at most
+    /// once a day and silent unless it finds a release not put off before.
+    /// A build that cannot install (the side-by-side title id) does not
+    /// check at start.
     pub(super) fn updates_at_start(&mut self, host: &mut dyn Host) {
         let report = host.update_result();
         if !report.is_empty() {
             self.update.pending = Some(Pending::Report(report));
             return;
         }
-        // This fork does not look for the official releases: its builds come from
-        // its own GitHub Actions runs, so nothing is asked of GitHub at start.
+        let record = UpdateRecord::load(host);
+        if host.can_install_update() && check_due(self.settings.updates, &record, host.unix_ms()) {
+            self.ask_github(host, true);
+        }
     }
 
     fn show_update(&mut self, release: Option<Release>) {
