@@ -592,23 +592,6 @@ impl Shelf {
                 editor.iso = false;
                 editor.folders = None;
                 editor.note = fill(t.compress_done, &[("size", &format_size(bytes))]);
-                host.rescan_some(vec![crate::host::ScanPhase::Apps]);
-            }
-            return;
-        };
-        editor.busy = false;
-        editor.compressing = false;
-        match (work, result) {
-            (GameWork::CompressIso, Ok(bytes)) => {
-                // The image's name changed: the titles are read again.
-                editor.iso = false;
-                let before = editor.folders.and_then(|f| f.image).unwrap_or(0);
-                editor.folders = None;
-                editor.note = if before > bytes {
-                    format!("{} ({} → {})", fill(t.compress_done, &[("size", &format_size(bytes))]), format_size(before), format_size(before - bytes))
-                } else {
-                    fill(t.compress_done, &[("size", &format_size(bytes))])
-                };
                 host.rescan_some(vec![crate::host::ScanPhase::Images]);
             }
             (GameWork::Shrink, Ok(0)) => editor.note = t.shrink_none.to_string(),
