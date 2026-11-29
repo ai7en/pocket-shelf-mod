@@ -51,6 +51,22 @@ pub fn shown_part(content: [u32; 4], w: u32, h: u32) -> [f32; 4] {
     [content[0] as f32 / w, content[1] as f32 / h, content[2] as f32 / w, content[3] as f32 / h]
 }
 
+/// A PSP icon is 144×80.
+pub const PSP_ICON_ASPECT: f32 = 144.0 / 80.0;
+/// The widest tile: the PSP icon's.
+pub const WIDE_MAX: f32 = PSP_ICON_ASPECT;
+
+/// Where a title with no picture yet draws its tint and initials: the square,
+/// or the PSP icon's rectangle of the square's width and the same middle.
+fn placeholder(game: &Game, rect: Rect) -> Rect {
+    if game.adrenaline {
+        let height = rect.h / PSP_ICON_ASPECT;
+        Rect::new(rect.x, rect.y + (rect.h - height) / 2.0, rect.w, height)
+    } else {
+        rect
+    }
+}
+
 /// The whole picture.
 pub const ALL_SHOWN: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 
@@ -238,7 +254,18 @@ impl Art {
     pub fn shown(&self, game: &Game, rect: Rect, gfx: &Gfx) -> Rect {
         match self.loaded.get(&source(game)).and_then(|l| l.as_ref()).filter(|l| gfx.textures.ready(l.tex)) {
             Some(loaded) => part_of(rect, loaded.shown),
-            None => rect,
+            None => placeholder(game, rect),
+        }
+    }
+
+    /// A tile's width over its height: 1 for a square picture, up to
+    /// [`WIDE_MAX`] for a PSP icon or other rectangle; until the picture has
+    /// loaded, a PSP game's is taken to be a PSP icon's.
+    pub fn aspect(&self, game: &Game, gfx: &Gfx) -> f32 {
+        match self.loaded.get(&source(game)).and_then(|l| l.as_ref()).filter(|l| gfx.textures.ready(l.tex)) {
+            Some(loaded) => (loaded.shown[2] / loaded.shown[3].max(0.01)).clamp(1.0, WIDE_MAX),
+            None if game.adrenaline => PSP_ICON_ASPECT,
+            None => 1.0,
         }
     }
 
@@ -275,6 +302,9 @@ impl Art {
             return;
         }
         let tints = *self.tints.get_or_insert_with(|| TINT_ART.map(|(top, bottom)| gfx.gradient_tile(Color::rgb(top), Color::rgb(bottom), 96)));
+        let rect = placeholder(game, rect);
+        // The initials' size follows the tile's height.
+        let side = if game.adrenaline { side / PSP_ICON_ASPECT } else { side };
         let texture = gfx.textures.get(tints[game.tint as usize % TINT_COUNT]);
         let src = Rect::new(0.0, 0.0, texture.w as f32, texture.h as f32);
         gfx.image_rounded(tints[game.tint as usize % TINT_COUNT], src, rect, tint, crate::shapes::tile_radius(rect.w, rect.h));

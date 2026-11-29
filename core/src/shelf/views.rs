@@ -79,6 +79,11 @@ impl Shelf {
     }
 
     /// Drop the motion of tiles outside `from..to`.
+    /// A tile's width over its height (`Art::aspect`).
+    fn tile_aspect(&self, gfx: &Gfx, index: usize) -> f32 {
+        self.list.get(index).map_or(1.0, |&game| self.art.aspect(&self.library.games()[game], gfx))
+    }
+
     fn keep_tiles(&mut self, from: usize, to: usize) {
         self.tiles.retain(|&i, _| i >= from && i < to);
     }
@@ -322,8 +327,10 @@ impl Shelf {
         }
         let k = rect.w / side;
         // Tiles are drawn farthest first, so the selected one is on top.
-        gfx.hit(rect, Hit::Tile(index));
         let game = &self.library.games()[game_index];
+        // The part the picture covers: a wide tile's square holds clear bars.
+        let covered = self.art.shown(game, rect, gfx);
+        gfx.hit(covered, Hit::Tile(index));
         if selected {
             // Around the part the picture covers: a PSP icon's rectangle,
             // not the square it is fitted into.
@@ -351,13 +358,31 @@ impl Shelf {
         // Farthest first: the selected tile is in front.
         let mut order: Vec<usize> = (from..to).collect();
         order.sort_by_key(|&i| std::cmp::Reverse((i as i64 - self.selected as i64).abs()));
+        // A wide tile keeps the height of a square one; the ones after it
+        // follow at their own widths.
+        let aspects: Vec<f32> = (from..to).map(|i| self.tile_aspect(gfx, i)).collect();
+        let Home { small, gap, .. } = home(detail);
+        let mut after = HOME_LEFT + tile * aspects.get(self.selected - from).copied().unwrap_or(1.0) + gap;
+        let mut lefts = vec![0.0f32; to - from];
+        for index in self.selected + 1..to {
+            lefts[index - from] = after;
+            after += small * aspects[index - from] + gap;
+        }
+        if self.selected > from {
+            lefts[self.selected - 1 - from] = HOME_LEFT - (small * aspects[self.selected - 1 - from] + gap);
+        }
+        lefts[self.selected - from] = HOME_LEFT;
         for index in order {
             let offset = index as i32 - self.selected as i32;
             let s = home_slot(detail, offset);
-            let slot = self.tile(index, Slot { x: s.x, y: 0.0, scale: s.scale, opacity: s.opacity, shade: 0.0 }, 200);
+            let aspect = aspects[index - from];
+            let slot = self.tile(index, Slot { x: lefts[index - from], y: 0.0, scale: s.scale, opacity: s.opacity, shade: 0.0 }, 200);
             let side = tile * slot.scale;
-            let rect = Rect::new(slot.x + shift, TOP + 16.0, side, side);
-            self.draw_tile(gfx, index, rect, tile, slot.opacity * intro, offset == 0, true);
+            // The square holds the picture and its clear bars: as wide as the
+            // tile, centered on the height of a square tile.
+            let wide = side * aspect;
+            let rect = Rect::new(slot.x + shift, TOP + 16.0 + (side - wide) / 2.0, wide, wide);
+            self.draw_tile(gfx, index, rect, tile * aspect, slot.opacity * intro, offset == 0, true);
         }
         if detail == DetailLevel::Basic {
             return;
@@ -416,9 +441,7 @@ impl Shelf {
     fn draw_carousel(&mut self, gfx: &mut Gfx) {
         let detail = self.settings.detail;
         let ShelfRow { tile, row, .. } = shelf(detail);
-        let (pitch, center) = carousel_layout(W, detail);
-        self.strip.set(center - self.selected as f32 * pitch, self.now);
-        let strip = self.strip.at(self.now);
+        let ShelfRow { gap, .. } = shelf(detail);
         let intro = self.intro.at(self.now);
         let lift = 28.0 * (1.0 - intro);
         let bottom = TOP + row - 16.0 + lift;
@@ -426,17 +449,30 @@ impl Shelf {
         let to = (self.selected + SIDE_TILES + 1).min(self.list.len());
         self.keep_tiles(from, to);
         gfx.clip(Some(Rect::new(0.0, TOP, W, row)));
+        // The tiles' centers: the selected one in the middle of the screen,
+        // the others a tile's width and a gap apart (a square tile's pitch,
+        // a wide one's more).
+        let aspects: Vec<f32> = (from..to).map(|i| self.tile_aspect(gfx, i)).collect();
+        let width = |i: usize| tile * aspects[i - from];
+        let mut centers = vec![W / 2.0; to - from];
+        for index in self.selected + 1..to {
+            centers[index - from] = centers[index - 1 - from] + (width(index - 1) + width(index)) / 2.0 + gap;
+        }
+        for index in (from..self.selected).rev() {
+            centers[index - from] = centers[index + 1 - from] - (width(index + 1) + width(index)) / 2.0 - gap;
+        }
         // The selected tile last, over its neighbors.
         let order = (from..to).filter(|&i| i != self.selected).chain(std::iter::once(self.selected));
         for index in order.collect::<Vec<_>>() {
             let selected = index == self.selected;
             let (scale, opacity) = if selected { (1.25, 1.0) } else { (0.9, 0.6) };
-            let slot = self.tile(index, Slot { scale, opacity, ..Slot::default() }, 200);
-            let left = strip + index as f32 * pitch;
+            let slot = self.tile(index, Slot { x: centers[index - from], scale, opacity, ..Slot::default() }, 200);
             let side = tile * slot.scale;
-            // Scaled from its bottom edge's middle.
-            let rect = Rect::new(left + (tile - side) / 2.0, bottom - side, side, side);
-            self.draw_tile(gfx, index, rect, tile, slot.opacity * intro, selected, false);
+            let wide = side * aspects[index - from];
+            // Scaled from its bottom edge's middle; the square that holds a
+            // wide picture is centered on the height of a square tile.
+            let rect = Rect::new(slot.x - wide / 2.0, bottom - side / 2.0 - wide / 2.0, wide, wide);
+            self.draw_tile(gfx, index, rect, tile * aspects[index - from], slot.opacity * intro, selected, false);
         }
         gfx.clip(None);
         // The shelf: a lit edge and its glow on the surface below.
