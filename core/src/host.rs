@@ -468,6 +468,12 @@ pub enum Event {
     VpkInstalled(String, Result<String, String>),
     /// A package file was deleted from `ux0:install`: its path and whether it worked.
     VpkDeleted(String, bool),
+    /// A picture came in through the web interface: the title, whether it is a
+    /// backdrop (else box art) and its PNG file, which the title takes.
+    WebImage { id: String, backdrop: bool, path: String },
+    /// A file changed through the web interface that the library shows (a
+    /// disc image): the titles' pictures and images are read again.
+    WebChanged,
     /// The VitaDB list, or why it could not be fetched.
     Catalog(Result<Vec<CatalogApp>, String>),
     /// A homebrew from the list was downloaded and installed: its title id and the result.
@@ -553,6 +559,7 @@ pub const SAVED_FILES: &[&str] = &[
     crate::library::settings::STATUS_BAR_FILE,
     crate::library::settings::TEXT_SIZE_FILE,
     crate::library::settings::PANEL_WIDTH_FILE,
+    crate::library::settings::WEB_FILE,
     crate::library::settings::GAME_INFO_FILE,
     crate::library::settings::RETRO_VIEW_FILE,
     crate::library::settings::KEYBOARD_FILE,
@@ -796,6 +803,13 @@ pub trait Host {
     /// [`Event::CatalogInstalled`]. Progress is read with [`Host::vpk_progress`].
     fn catalog_install(&mut self, _id: &str, _title_id: &str) -> bool {
         false
+    }
+
+    /// Start (`true`) or stop the web interface. Answers its address and PIN
+    /// (`192.168.1.5:8080 PIN 4821`), or `None` when it is off or cannot
+    /// start (no Wi-Fi). A host without one answers `None`.
+    fn web_set(&mut self, _on: bool) -> Option<String> {
+        None
     }
 
     /// Delete a package from the install folder on a worker thread; answered with

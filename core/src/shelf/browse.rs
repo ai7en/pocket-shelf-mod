@@ -642,3 +642,24 @@ mod tests {
     }
 
 }
+
+impl Shelf {
+    /// A picture sent through the web interface becomes the title's box art
+    /// or backdrop, as if the title editor's Browse had chosen the file.
+    pub fn web_image(&mut self, host: &mut dyn Host, id: &str, backdrop: bool, path: String) {
+        host.log(&format!("web: {path} for {id}"));
+        if backdrop {
+            self.library.patch(id, |c| c.backdrop = Some(path));
+            self.wanted = None;
+            if self.settings.backdrop {
+                self.backdrop_wait = super::BACKDROP_DELAY;
+            }
+        } else {
+            self.library.patch(id, |c| c.art = Some(path));
+        }
+        if !self.library.overrides.save(host) {
+            host.log("Title changes not saved");
+        }
+        self.after_change_pub();
+    }
+}

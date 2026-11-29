@@ -937,6 +937,10 @@ impl Host for FakeHost {
         true
     }
 
+    fn web_set(&mut self, on: bool) -> Option<String> {
+        on.then(|| String::from("192.168.1.20:8080 PIN 4821"))
+    }
+
     fn vpk_delete(&mut self, path: &str) -> bool {
         self.later.push(Event::VpkDeleted(path.to_string(), true));
         true

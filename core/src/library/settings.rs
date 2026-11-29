@@ -133,6 +133,18 @@ pub fn render_panel_width(step: u8) -> String {
     format!("{{\n  \"step\": {step}\n}}\n")
 }
 
+/// Whether the web interface runs, a setting of its own for the reason
+/// `status-bar.json` is: `{"on": false}`.
+pub const WEB_FILE: &str = "web.json";
+
+pub fn parse_web(bytes: &[u8]) -> bool {
+    crate::library::read_json(bytes).ok().and_then(|raw| raw.get("on").and_then(Value::as_bool)).unwrap_or(false)
+}
+
+pub fn render_web(on: bool) -> String {
+    format!("{{\n  \"on\": {on}\n}}\n")
+}
+
 impl TextSize {
     /// The factor on each role's size (`Gfx::text_scale`).
     pub fn scale(self) -> f32 {
@@ -525,6 +537,9 @@ impl Settings {
         if let Some(bytes) = host.read(PANEL_WIDTH_FILE) {
             settings.panel_width = parse_panel_width(&bytes);
         }
+        if let Some(bytes) = host.read(WEB_FILE) {
+            settings.web = parse_web(&bytes);
+        }
         if let Some(bytes) = host.read(crate::autostart::AUTOSTART_FILE) {
             settings.autostart = crate::autostart::AutoStart::parse(&bytes);
         }
@@ -563,6 +578,8 @@ pub struct Settings {
     pub text_size: TextSize,
     /// Saved in its own file, `panel-width.json` (not rendered here).
     pub panel_width: u8,
+    /// The web interface is on (`web.json`).
+    pub web: bool,
     /// Saved in its own file, `keyboard.json` (not rendered here).
     pub keyboard: KeyboardKind,
     /// Saved in its own file, `emulators.json` (not rendered here).
@@ -602,6 +619,7 @@ impl Settings {
             layout: StatusLayout::default(),
             text_size: TextSize::Normal,
             panel_width: 0,
+            web: false,
             keyboard: KeyboardKind::Own,
             emulators: EmulatorChoice::default(),
             game_info: GameInfo::default(),
@@ -765,6 +783,14 @@ mod tests {
         assert_eq!(choice.pick("ra0000001", retroarch), Some(Emulator::RetroArch));
         assert_eq!(choice.pick("ra0000002", emu4vita), Some(Emulator::Emu4Vita));
         assert_eq!(choice.pick("PCSA00069", Emulators::default()), None);
+    }
+
+    #[test]
+    fn the_web_setting_round_trips_and_defaults_off() {
+        assert!(parse_web(render_web(true).as_bytes()));
+        assert!(!parse_web(render_web(false).as_bytes()));
+        assert!(!parse_web(b"nonsense"));
+        assert!(!parse_web(b"{}"));
     }
 
     #[test]

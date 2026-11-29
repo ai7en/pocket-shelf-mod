@@ -30,6 +30,8 @@ pub enum Item {
     TextSize,
     /// How wide the panels from the right are.
     PanelWidth,
+    /// The web interface on or off.
+    WebInterface,
     Backdrop,
     IconBox,
     StatusBar,
@@ -92,7 +94,7 @@ pub fn items(page: Page) -> &'static [Item] {
         Page::Status => &[StatusBar, StatusPosition, ShowWifi, ShowBluetooth, ShowBattery, BatteryPercent, Clock],
         Page::Games => &[Categories, Emulator, Rescan, GameDatabase, GameNames, GameDetails, Open(Page::Artwork)],
         Page::Artwork => &[FetchArt, CleanArt],
-        Page::System => &[Confirm, Keyboard, PanelWidth, RetroConsoles, CheckUpdates],
+        Page::System => &[Confirm, Keyboard, PanelWidth, WebInterface, RetroConsoles, CheckUpdates],
         Page::Tools => &[InstallVpk, Storage, Restore, Catalog, CatalogCheck, NoCover, Diagnostics],
     }
 }

@@ -219,6 +219,14 @@ impl App {
                         shelf.catalog_installed(host, &title_id, result);
                     }
                 }
+                Event::WebImage { id, backdrop, path } => {
+                    if let Some(shelf) = &mut self.shelf {
+                        shelf.web_image(host, &id, backdrop, path);
+                    }
+                }
+                Event::WebChanged => {
+                    host.rescan_some(vec![crate::host::ScanPhase::Images]);
+                }
                 Event::VpkDeleted(path, ok) => {
                     if let Some(shelf) = &mut self.shelf {
                         shelf.vpk_deleted(&path, ok);
@@ -297,6 +305,9 @@ impl App {
             let status = host.status();
             let mut shelf = Shelf::new(settings, library, status);
             shelf.build = build;
+            if shelf.settings.web {
+                shelf.web_info = host.web_set(true);
+            }
             self.shelf = Some(shelf);
             host.scan(false);
         }

@@ -88,6 +88,8 @@ the colored tiles with initials stand in for game icons.
   seconds after the console starts, and again when a game it started closes,
   through a taiHEN plugin (see [Console start](#console-start)).
 - **Five languages:** English, Turkish, German, French and Spanish.
+- **Web interface** (SELECT ▸ System ▸ Web interface): open the address and PIN the row shows in a browser on the same network to browse and upload files, install VPKs, compress or unpack ISO and CSO images, and set box art and backdrops. The settings are shown, not changed.
+- **Liquid Glass, Blur and Acrylic themes**: panels and menus draw over a blurred copy of the backdrop.
 - **Updates from GitHub** on the channel you pick (see [Updates](#updates)).
 
 ## Install

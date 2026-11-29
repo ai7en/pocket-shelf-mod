@@ -121,7 +121,18 @@ pub fn run(id: &str, work: GameWork, data: &str) -> Result<u64, String> {
 /// the copy reads back equal. The bytes saved.
 fn compress_iso(id: &str, level: u8) -> Result<u64, String> {
     let rel = unsafe { super::installed::iso_image(id) }.ok_or_else(|| String::from("no image"))?;
-    let source = super::pspemu::on_stick(&rel);
+    compress_file(&super::pspemu::on_stick(&rel), level)
+}
+
+/// [`compress_iso`] for the image file at `source` (the web interface names
+/// a file, not a title). The caller holds the busy flag.
+pub fn compress_file(source: &str, level: u8) -> Result<u64, String> {
+    if !source.to_ascii_lowercase().ends_with(".iso") {
+        return Err(String::from("not an iso"));
+    }
+    let source = source.to_string();
+    let level = level.clamp(1, 9);
+    log_line(&format!("compress {source}: start"));
     let stem = &source[..source.len() - ".iso".len()];
     let (target, part) = (format!("{stem}.cso"), format!("{stem}.cso.part"));
     if fs::metadata(&target).is_ok() {
@@ -160,9 +171,18 @@ fn compress_iso(id: &str, level: u8) -> Result<u64, String> {
 /// Unpack the game's `.cso` to an `.iso` beside it and delete the CSO once
 /// the ISO has the size the header names. The bytes the ISO takes more.
 fn decompress_cso(id: &str) -> Result<u64, String> {
-    use super::iso::Cso;
     let rel = unsafe { super::installed::cso_image(id) }.ok_or_else(|| String::from("no image"))?;
-    let source = super::pspemu::on_stick(&rel);
+    decompress_file(&super::pspemu::on_stick(&rel))
+}
+
+/// [`decompress_cso`] for the image file at `source`. The caller holds the
+/// busy flag.
+pub fn decompress_file(source: &str) -> Result<u64, String> {
+    use super::iso::Cso;
+    if !source.to_ascii_lowercase().ends_with(".cso") {
+        return Err(String::from("not a cso"));
+    }
+    let source = source.to_string();
     let stem = &source[..source.len() - ".cso".len()];
     let (target, part) = (format!("{stem}.iso"), format!("{stem}.iso.part"));
     if fs::metadata(&target).is_ok() {

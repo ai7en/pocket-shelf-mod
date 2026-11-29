@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retro Shelf</title>
+<style>
+:root{--bg:#0f1218;--panel:#181d27;--line:#2a3140;--text:#eef1f6;--dim:#9aa5b8;--accent:#7dd3fc;--bad:#ff7b7b;--ok:#7be0a0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;flex-wrap:wrap}
+h1{font-size:17px;margin:0}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+button,select,input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+button{cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.on{background:var(--accent);color:#06141c;border-color:var(--accent)}
+button.bad{color:var(--bad)}
+button:disabled{opacity:.45;cursor:default}
+main{max-width:980px;margin:0 auto;padding:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.row:last-child{border-bottom:0}
+.grow{flex:1;min-width:140px;overflow-wrap:anywhere}
+.dim{color:var(--dim);font-size:13px}
+.crumbs a{color:var(--accent);cursor:pointer}
+#job{position:sticky;top:57px;z-index:1}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--accent);width:0}
+.ok{color:var(--ok)}.err{color:var(--bad)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0;font-size:12px;color:var(--dim)}
+#lock{max-width:320px;margin:20vh auto;text-align:center}
+#lock input{width:140px;font-size:28px;text-align:center;letter-spacing:.3em}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="lock" class="card">
+ <h1>Retro Shelf</h1>
+ <p class="dim" data-t="pin"></p>
+ <p><input id="pin" inputmode="numeric" maxlength="4" autocomplete="off"></p>
+ <p><button id="go" class="on" data-t="open"></button></p>
+ <p id="lockerr" class="err"></p>
+</div>
+<div id="app" class="hide">
+<header>
+ <h1>Retro Shelf</h1>
+ <nav id="tabs"></nav>
+ <span class="dim" id="space"></span>
+</header>
+<main>
+ <div id="job" class="card hide"><div id="jobtext"></div><div class="bar"><i id="jobbar"></i></div><button id="cancel" class="bad hide" data-t="cancel"></button></div>
+ <section id="library"></section>
+ <section id="files" class="hide"></section>
+ <section id="settings" class="hide"></section>
+</main>
+</div>
+<script>
+"use strict";
+const L={
+en:{pin:"Enter the PIN shown on the console",open:"Open",wrongpin:"Wrong PIN",library:"Library",files:"Files",settings:"Settings",cancel:"Cancel",
+ apps:"Installed apps",discs:"Disc images",filter:"Filter…",cover:"Cover",backdrop:"Backdrop",compress:"Compress",decompress:"Decompress",level:"Level",
+ fast:"Fast",normal:"Normal",best:"Best",upload:"Upload",newfolder:"New folder",download:"Download",remove:"Delete",install:"Install",free:"free",
+ confirm:"Delete this?",readonly:"This folder is read-only here.",done:"Done",failed:"Failed",busy:"Another job is running",picture:"Picture set",
+ settingsnote:"Settings are shown as the app saved them. Change them on the console.",nodiscs:"No disc images in ux0:pspemu/ISO",saved:"saved",more:"more",
+ compressing:"Compressing",decompressing:"Unpacking",installing:"Installing",uploading:"Uploading",folder:"Folder name"},
+ru:{pin:"Введите PIN с экрана консоли",open:"Открыть",wrongpin:"Неверный PIN",library:"Библиотека",files:"Файлы",settings:"Настройки",cancel:"Отмена",
+ apps:"Установленные приложения",discs:"Образы дисков",filter:"Фильтр…",cover:"Обложка",backdrop:"Фон",compress:"Сжать",decompress:"Распаковать",level:"Степень",
+ fast:"Быстро",normal:"Обычно",best:"Лучше",upload:"Загрузить",newfolder:"Новая папка",download:"Скачать",remove:"Удалить",install:"Установить",free:"свободно",
+ confirm:"Удалить?",readonly:"Эта папка здесь только для чтения.",done:"Готово",failed:"Ошибка",busy:"Выполняется другая задача",picture:"Картинка установлена",
+ settingsnote:"Настройки показаны так, как их сохранило приложение. Меняйте их на консоли.",nodiscs:"Нет образов в ux0:pspemu/ISO",saved:"сэкономлено",more:"больше",
+ compressing:"Сжатие",decompressing:"Распаковка",installing:"Установка",uploading:"Загрузка",folder:"Имя папки"}};
+const T=L[(navigator.language||"en").startsWith("ru")?"ru":"en"];
+const $=s=>document.querySelector(s);
+const el=(tag,attrs,...kids)=>{const e=document.createElement(tag);for(const k in attrs||{}){if(k==="onclick")e.onclick=attrs[k];else if(k==="class")e.className=attrs[k];else e.setAttribute(k,attrs[k])}
+ for(const k of kids)e.append(k);return e};
+document.querySelectorAll("[data-t]").forEach(e=>e.textContent=T[e.dataset.t]);
+let pin=sessionStorage.getItem("pin")||"";
+const fmt=n=>n>=1073741824?(n/1073741824).toFixed(2)+" GB":n>=1048576?(n/1048576).toFixed(1)+" MB":n>=1024?(n/1024).toFixed(0)+" KB":n+" B";
+async function api(path,opts={}){
+ const r=await fetch(path,{...opts,headers:{"x-pin":pin,...(opts.headers||{})}});
+ if(r.status===401)throw new Error("PIN");
+ const body=await r.json().catch(()=>({}));
+ if(!r.ok)throw new Error(body.error||r.status);
+ return body}
+function upload(url,blob,progress){
+ return new Promise((resolve,reject)=>{const x=new XMLHttpRequest();x.open("PUT",url);x.setRequestHeader("x-pin",pin);
+  x.upload.onprogress=e=>progress&&progress(e.loaded,e.total);
+  x.onload=()=>{let b={};try{b=JSON.parse(x.responseText)}catch(e){}x.status===200?resolve(b):reject(new Error(b.error||x.status))};
+  x.onerror=()=>reject(new Error("network"));x.send(blob)})}
+function note(text,bad){const j=$("#job");j.classList.remove("hide");$("#jobtext").textContent=text;$("#jobtext").className=bad?"err":"";$("#jobbar").style.width="0";$("#cancel").classList.add("hide")}
+// Tabs
+const tabs=["library","files","settings"];
+function show(name){for(const t of tabs){$("#"+t).classList.toggle("hide",t!==name)}
+ document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===name));
+ if(name==="library")loadLibrary();if(name==="files"&&!cwd)browse("ux0:data");if(name==="settings")loadSettings()}
+for(const t of tabs)$("#tabs").append(el("button",{"data-tab":t,onclick:()=>show(t)},T[t]));
+// Job polling
+let watching=false,jobWas="";
+async function poll(){
+ try{const j=await api("/api/job");
+  const label={compress:T.compressing,decompress:T.decompressing,install:T.installing}[j.name]||j.name;
+  if(j.state==="running"){$("#job").classList.remove("hide");
+   $("#jobtext").className="";$("#jobtext").textContent=label+(j.percent>=0?" "+j.percent+"%":"…");
+   $("#jobbar").style.width=(j.percent>=0?j.percent:5)+"%";
+   $("#cancel").classList.toggle("hide",!(j.name==="compress"||j.name==="decompress"));jobWas="running"}
+  else if(jobWas==="running"){jobWas="";
+   const good=j.state==="done";
+   let text=good?T.done:T.failed+": "+j.result;
+   if(good&&j.name==="compress")text+=" · "+T.saved+" "+fmt(+j.result||0);
+   note(label+" — "+text,!good);$("#jobbar").style.width=good?"100%":"0";
+   if(!$("#library").classList.contains("hide"))loadLibrary();else if(cwd)browse(cwd);
+   updateSpace()}
+ }catch(e){if(e.message==="PIN")location.reload()}
+ setTimeout(poll,1000)}
+$("#cancel").onclick=()=>api("/api/cancel",{method:"POST"});
+async function updateSpace(){try{const i=await api("/api/info");$("#space").textContent=fmt(i.free)+" "+T.free}catch(e){}}
+async function job(op,path,level){
+ try{await api("/api/work?op="+op+"&level="+(level||1)+"&path="+encodeURIComponent(path),{method:"POST"});jobWas="running";}
+ catch(e){note(e.message==="busy"?T.busy:T.failed+": "+e.message,true)}}
+async function install(path){
+ try{await api("/api/install?path="+encodeURIComponent(path),{method:"POST"});jobWas="running"}
+ catch(e){note(e.message==="busy"?T.busy:T.failed+": "+e.message,true)}}
+// Pictures: any image becomes a PNG of a size the console reads.
+function toPng(file,max){
+ return new Promise((resolve,reject)=>{const img=new Image();const url=URL.createObjectURL(file);
+  img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement("canvas");
+   c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));
+   c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(b=>b?resolve(b):reject(new Error("png")),"image/png")};
+  img.onerror=()=>reject(new Error("image"));img.src=url})}
+function pickPicture(id,kind){
+ const input=el("input",{type:"file",accept:"image/*"});
+ input.onchange=async()=>{const f=input.files[0];if(!f)return;
+  try{const png=await toPng(f,kind==="backdrop"?1280:512);note(T.uploading+" "+f.name);
+   await upload("/api/image?id="+id+"&kind="+kind,png);note(T.picture+": "+id)}
+  catch(e){note(T.failed+": "+e.message,true)}};input.click()}
+// Library
+let apps=[];
+async function loadLibrary(){
+ const root=$("#library");
+ try{const d=await api("/api/library");apps=d.apps;root.replaceChildren();updateSpace();
+  const discs=el("div",{class:"card"},el("h3",{},T.discs));
+  if(!d.discs.length)discs.append(el("div",{class:"dim"},T.nodiscs));
+  for(const x of d.discs){const cso=/\.cso$/i.test(x.name);
+   const level=el("select",{},el("option",{value:1},T.fast),el("option",{value:5},T.normal),el("option",{value:9},T.best));
+   const row=el("div",{class:"row"},el("span",{class:"grow"},x.name),el("span",{class:"dim"},fmt(x.size)));
+   if(!cso)row.append(level);
+   row.append(el("button",{onclick:()=>job(cso?"decompress":"compress",x.path,level.value)},cso?T.decompress:T.compress));
+   discs.append(row)}
+  const box=el("div",{class:"card"},el("h3",{},T.apps+" ("+apps.length+")"));
+  const filter=el("input",{placeholder:T.filter});const list=el("div");
+  const draw=()=>{const q=filter.value.toLowerCase();list.replaceChildren();let n=0;
+   for(const a of apps){if(q&&!(a.title+" "+a.id).toLowerCase().includes(q))continue;if(++n>200)break;
+    list.append(el("div",{class:"row"},el("span",{class:"grow"},a.title||a.id,el("div",{class:"dim"},a.id)),
+     el("button",{onclick:()=>pickPicture(a.id,"art")},T.cover),el("button",{onclick:()=>pickPicture(a.id,"backdrop")},T.backdrop)))}};
+  filter.oninput=draw;box.append(filter,list);draw();root.append(discs,box)}
+ catch(e){if(e.message==="PIN")location.reload();else root.textContent=T.failed+": "+e.message}}
+// Files
+let cwd="";
+async function browse(path){
+ const root=$("#files");
+ try{const d=await api("/api/ls?path="+encodeURIComponent(path));cwd=d.path;root.replaceChildren();
+  const crumbs=el("div",{class:"crumbs"});let acc="ux0:";crumbs.append(el("a",{onclick:()=>browse("ux0:")},"ux0:"));
+  for(const part of cwd.slice(4).split("/").filter(Boolean)){acc+=(acc==="ux0:"?"":"/")+part;const p=acc;crumbs.append(" / ",el("a",{onclick:()=>browse(p)},part))}
+  const tools=el("div",{class:"row"});
+  if(d.writable){const pick=el("input",{type:"file",multiple:"multiple",class:"hide"});
+   pick.onchange=async()=>{for(const f of pick.files){const dest=/\.vpk$/i.test(f.name)&&cwd==="ux0:data"?"ux0:install":cwd;
+     try{await upload("/api/put?path="+encodeURIComponent(dest+"/"+f.name),f,(a,b)=>{note(T.uploading+" "+f.name+" "+Math.round(a*100/b)+"%");$("#jobbar").style.width=(a*100/b)+"%"});note(T.done+": "+f.name)}
+     catch(e){note(T.failed+": "+f.name+" — "+e.message,true);break}}
+    browse(cwd);updateSpace()};
+   tools.append(el("button",{class:"on",onclick:()=>pick.click()},T.upload),pick,
+    el("button",{onclick:async()=>{const n=prompt(T.folder);if(!n)return;try{await api("/api/mkdir?path="+encodeURIComponent(cwd+"/"+n),{method:"POST"});browse(cwd)}catch(e){note(T.failed+": "+e.message,true)}}},T.newfolder))}
+  else tools.append(el("span",{class:"dim"},T.readonly));
+  const list=el("div");
+  if(cwd!=="ux0:"){const up=cwd.includes("/")?cwd.slice(0,cwd.lastIndexOf("/")):"ux0:";list.append(el("div",{class:"row"},el("a",{class:"grow",style:"cursor:pointer",onclick:()=>browse(up)},"⬑ ..")))}
+  for(const e of d.entries){const full=(cwd==="ux0:"?"ux0:":cwd+"/")+e.n;
+   const row=el("div",{class:"row"});
+   row.append(e.d?el("a",{class:"grow",style:"cursor:pointer",onclick:()=>browse(full)},"📁 "+e.n):el("span",{class:"grow"},e.n),el("span",{class:"dim"},e.d?"":fmt(e.s)));
+   if(!e.d){row.append(el("a",{href:"#",onclick:ev=>{ev.preventDefault();fetchFile(full,e.n)}},T.download));
+    if(/\.vpk$/i.test(e.n))row.append(el("button",{onclick:()=>install(full)},T.install));
+    if(/\.iso$/i.test(e.n))row.append(el("button",{onclick:()=>job("compress",full,1)},T.compress));
+    if(/\.cso$/i.test(e.n))row.append(el("button",{onclick:()=>job("decompress",full)},T.decompress))}
+   if(d.writable)row.append(el("button",{class:"bad",onclick:async()=>{if(!confirm(T.confirm+"\n"+full))return;try{await api("/api/rm?path="+encodeURIComponent(full),{method:"POST"});browse(cwd)}catch(x){note(T.failed+": "+x.message,true)}}},"✕"));
+   list.append(row)}
+  root.append(el("div",{class:"card"},crumbs,tools,list))}
+ catch(e){if(e.message==="PIN")location.reload();else{root.replaceChildren(el("div",{class:"card err"},T.failed+": "+e.message))}}}
+// A download carries the PIN in a header, so it goes through fetch.
+async function fetchFile(path,name){
+ try{const r=await fetch("/api/get?path="+encodeURIComponent(path),{headers:{"x-pin":pin}});if(!r.ok)throw new Error(r.status);
+  const url=URL.createObjectURL(await r.blob());const a=el("a",{href:url,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+ catch(e){note(T.failed+": "+e.message,true)}}
+// Settings
+async function loadSettings(){
+ const root=$("#settings");
+ try{const d=await api("/api/settings");root.replaceChildren(el("div",{class:"dim"},T.settingsnote));
+  for(const name in d.files)root.append(el("div",{class:"card"},el("b",{},name),el("pre",{},d.files[name])))}
+ catch(e){if(e.message==="PIN")location.reload();else root.textContent=T.failed+": "+e.message}}
+// Start
+async function enter(){
+ try{pin=$("#pin").value.trim()||pin;await api("/api/info");sessionStorage.setItem("pin",pin);
+  $("#lock").classList.add("hide");$("#app").classList.remove("hide");show("library");poll()}
+ catch(e){sessionStorage.removeItem("pin");$("#lockerr").textContent=T.wrongpin;$("#lock").classList.remove("hide");$("#app").classList.add("hide")}}
+$("#go").onclick=enter;$("#pin").onkeydown=e=>{if(e.key==="Enter")enter()};
+if(pin)enter();
+</script>
+</body>
+</html>

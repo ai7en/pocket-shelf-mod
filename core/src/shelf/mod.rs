@@ -259,6 +259,8 @@ pub struct Shelf {
     update: update::UpdateFlow,
     /// This build (the host's `build`), for the update check.
     pub build: crate::updates::BuildInfo,
+    /// The web interface's address and PIN while it runs.
+    pub web_info: Option<String>,
     /// Diagnostics' highlighted row while open, and its lines (the app's
     /// frame timing and startup marks, filled while it is open).
     diagnostics: Option<usize>,
@@ -370,6 +372,7 @@ impl Shelf {
             console_start: None,
             update: Default::default(),
             build: crate::updates::BuildInfo::local(),
+            web_info: None,
             diagnostics: None,
             diagnostics_lines: Vec::new(),
             drag_left: 0.0,
@@ -1024,6 +1027,13 @@ impl Shelf {
                 s.panel_width = (s.panel_width as i32 + delta).clamp(0, PANEL_WIDTHS.len() as i32 - 1) as u8;
                 host.write(crate::library::settings::PANEL_WIDTH_FILE, render_panel_width(s.panel_width).as_bytes());
                 panel::set_width_percent(PANEL_WIDTHS[s.panel_width as usize]);
+                return;
+            }
+            Item::WebInterface => {
+                use crate::library::settings::{render_web, WEB_FILE};
+                s.web = !s.web;
+                host.write(WEB_FILE, render_web(s.web).as_bytes());
+                self.web_info = host.web_set(s.web);
                 return;
             }
             Item::Backdrop => {
@@ -1822,6 +1832,16 @@ impl Shelf {
                     DetailLevel::Detailed => d.detailed,
                 };
                 (t.details, Some(name.into()), None, Both)
+            }
+            Item::WebInterface => {
+                // On shows where to point the browser; on without an address
+                // is a start that failed.
+                let value = match (&self.web_info, s.web) {
+                    (Some(info), true) => info.clone(),
+                    (None, true) => t.web_failed.to_string(),
+                    _ => t.off.to_string(),
+                };
+                (t.web_interface, Some(value), None, Both)
             }
             Item::PanelWidth => (t.panel_width, Some(format!("{}%", crate::library::settings::PANEL_WIDTHS[s.panel_width as usize])), None, Both),
             Item::TextSize => {

@@ -661,6 +661,15 @@ impl Host for VitaHost {
         })
     }
 
+    fn web_set(&mut self, on: bool) -> Option<String> {
+        if on {
+            crate::platform::webui::start(self.answer_sender.clone())
+        } else {
+            crate::platform::webui::stop();
+            None
+        }
+    }
+
     fn vpk_delete(&mut self, path: &str) -> bool {
         let path = path.to_string();
         self.storage_job("vpk delete", move |sender| {

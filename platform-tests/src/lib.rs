@@ -23,3 +23,5 @@ pub mod retroarch;
 pub mod seplugins;
 #[path = "../../vita/src/platform/shrink.rs"]
 pub mod shrink;
+#[path = "../../vita/src/platform/webproto.rs"]
+pub mod webproto;

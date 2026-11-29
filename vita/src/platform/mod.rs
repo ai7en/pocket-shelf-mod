@@ -29,6 +29,8 @@ pub mod headbin;
 pub mod storage;
 pub mod vitadb;
 pub mod vpk;
+pub mod webproto;
+pub mod webui;
 pub mod retroarch;
 pub mod seplugins;
 pub mod shrink;
