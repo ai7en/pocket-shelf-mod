@@ -801,7 +801,7 @@ impl Host for FakeHost {
     }
 
     fn build(&self) -> shelf_core::updates::BuildInfo {
-        shelf_core::updates::BuildInfo { version: "0.1.0".into(), channel: "beta".into(), commit: String::new() }
+        shelf_core::updates::BuildInfo { version: "0.1.0".into(), channel: "beta".into(), commit: String::new(), number: 12 }
     }
 
     fn unix_ms(&self) -> u64 {

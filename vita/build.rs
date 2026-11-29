@@ -37,7 +37,7 @@ fn main() {
     assert!(!title_id.is_empty(), "no title_id in Cargo.toml");
     println!("cargo:rustc-env=SHELF_TITLE_ID={title_id}");
 
-    for name in ["GITHUB_REF_NAME", "GITHUB_ACTIONS", "GITHUB_SHA"] {
+    for name in ["GITHUB_REF_NAME", "GITHUB_ACTIONS", "GITHUB_SHA", "GITHUB_RUN_NUMBER"] {
         println!("cargo:rerun-if-env-changed={name}");
     }
     // A new commit changes the commit compiled in: the branch HEAD names.
@@ -66,5 +66,8 @@ fn main() {
     println!("cargo:rustc-env=SHELF_VERSION={version}");
     println!("cargo:rustc-env=SHELF_CHANNEL={channel}");
     println!("cargo:rustc-env=SHELF_COMMIT={commit}");
+    // The CI run's number rises with every build; the update check compares it.
+    let number: u64 = std::env::var("GITHUB_RUN_NUMBER").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+    println!("cargo:rustc-env=SHELF_BUILD={number}");
     println!("cargo:warning=Pocket Shelf build {version} ({channel}{})", if commit.is_empty() { String::new() } else { format!(", {}", &commit[..7]) });
 }

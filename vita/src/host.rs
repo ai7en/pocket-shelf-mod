@@ -486,6 +486,7 @@ impl Host for VitaHost {
             version: env!("SHELF_VERSION").into(),
             channel: env!("SHELF_CHANNEL").into(),
             commit: env!("SHELF_COMMIT").into(),
+            number: env!("SHELF_BUILD").parse().unwrap_or(0),
         }
     }
 

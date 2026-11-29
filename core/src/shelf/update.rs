@@ -7,7 +7,6 @@ use super::Shelf;
 use crate::gfx::{Gfx, Rect};
 use crate::host::{Host, NetId, NetKind, NetState};
 use crate::i18n::{fill, upper};
-use crate::library::settings::UpdateChannel;
 use crate::updates::{self, build_label, check_due, parse_releases, pick_update, release_key, release_label, Release, UpdateRecord};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -99,9 +98,7 @@ impl Shelf {
         self.update.status.clear();
         self.update.step = UpdateStep::Checking;
         let t = self.t();
-        if self.settings.updates == UpdateChannel::Off {
-            self.fail_update(t.update_off.into());
-        } else if !self.ask_github(host, false) {
+        if !self.ask_github(host, false) {
             self.fail_update(t.no_network.into());
         }
     }
@@ -117,7 +114,7 @@ impl Shelf {
             return;
         }
         let record = UpdateRecord::load(host);
-        if host.can_install_update() && check_due(self.settings.updates, &record, host.unix_ms()) {
+        if host.can_install_update() && check_due(&record, host.unix_ms()) {
             self.ask_github(host, true);
         }
     }
@@ -323,7 +320,7 @@ impl Shelf {
                 let mut record = UpdateRecord::load(host);
                 record.checked_at = host.unix_ms();
                 record.save(host);
-                let found = pick_update(&releases, self.settings.updates, &self.build).cloned();
+                let found = pick_update(&releases, &self.build).cloned();
                 if at_start {
                     if let Some(release) = found.filter(|r| Some(release_key(r)) != record.later) {
                         self.update.pending = Some(Pending::Offer(release));
@@ -347,14 +344,6 @@ impl Shelf {
         let flow = &self.update;
         let mut drawer = Drawer::open(gfx, &theme, &upper(t.updates, self.settings.language), panel::Size::Wide, slide);
         drawer.row(gfx, t.installed_version, Some(&build_label(&self.build)), None, false, Step::None);
-        let c = &t.update_channels;
-        let channel = match self.settings.updates {
-            UpdateChannel::Stable => c.stable,
-            UpdateChannel::Beta => c.beta,
-            UpdateChannel::Nightly => c.nightly,
-            UpdateChannel::Off => c.off,
-        };
-        drawer.row(gfx, t.update_channel, Some(channel), None, false, Step::None);
         let available = flow.step == UpdateStep::Available;
         if let Some(release) = &flow.release {
             let value = format!("{}, {} MB", release_label(release), megabytes(release.size));

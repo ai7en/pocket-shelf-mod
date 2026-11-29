@@ -1058,7 +1058,6 @@ impl Shelf {
                 self.save_layout(host);
             }
             Item::BatteryPercent => s.battery_percent = !s.battery_percent,
-            Item::UpdateChannel => s.updates = cycle_by(crate::library::settings::UpdateChannel::ALL, s.updates, delta),
             Item::Confirm => {
                 s.confirm = if s.confirm == ConfirmMode::Circle { ConfirmMode::Cross } else { ConfirmMode::Circle };
             }
@@ -1724,7 +1723,7 @@ impl Shelf {
 
     /// A menu row's label, value or symbol, and arrows.
     fn menu_row(&self, item: menu::Item) -> (&'static str, Option<String>, Option<chrome::Button>, panel::Step) {
-        use crate::library::settings::{ClockFormat, ScrapeSource, UpdateChannel as Channel};
+        use crate::library::settings::{ClockFormat, ScrapeSource};
         use menu::{Item, Page};
         use panel::Step::{Both, Right};
         let (t, s) = (self.t(), &self.settings);
@@ -1860,18 +1859,6 @@ impl Shelf {
                 (t.game_names, Some(name.into()), None, Both)
             }
             Item::GameDetails => (t.game_details, on_off(s.game_info.details), None, Both),
-            Item::UpdateChannel => {
-                let u = &t.update_channels;
-                let name = match s.updates {
-                    Channel::Stable => u.stable,
-                    Channel::Beta => u.beta,
-                    Channel::Nightly => u.nightly,
-                    Channel::Off => u.off,
-                };
-                // On the System page, the row says what the channel is for.
-                (t.updates, Some(name.into()), None, Both)
-            }
-            // This build's version, as `buildLabel` shows a local build's.
             Item::CheckUpdates => (t.check_updates, Some(crate::updates::build_label(&self.build)), None, Right),
             Item::Confirm => (t.confirm, None, Some(chrome::Button::confirm(s.confirm)), Both),
             Item::Language => {

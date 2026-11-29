@@ -122,10 +122,13 @@ After you install or remove a title, run **SELECT ▸ Games ▸ Rescan titles**.
 
 ### Updates
 
-**SELECT ▸ System ▸ Updates** sets the channel (Stable, Beta, Nightly or Off) and checks
-for a newer release. Pocket Shelf also checks once a day at start. To install,
+**SELECT ▸ System ▸ Check for updates** looks for a newer build of this fork
+(`ai7en/pocket-shelf-mod`). Every build is a release `shelf-build-<number>`; the number is the CI run's and
+rises with each build, and the newest one is offered when its number is above
+the installed build's ("build 57"). Retro Shelf also checks once a day at start. To install,
 it downloads the VPK, then starts a separate app, Pocket Shelf Updater, which
-installs it, opens the new version and is removed again.
+installs it, opens the new version and is removed again. There is no channel
+to choose; the three newest builds stay on GitHub.
 
 0.2 is offered to 0.1 betas on the Beta channel, and keeps their settings,
 categories, title changes and artwork. That update runs 0.1's updater, which

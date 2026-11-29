@@ -51,7 +51,6 @@ pub enum Item {
     GameNames,
     /// The details panel next to the selected title.
     GameDetails,
-    UpdateChannel,
     CheckUpdates,
     Confirm,
     Language,
@@ -93,7 +92,7 @@ pub fn items(page: Page) -> &'static [Item] {
         Page::Status => &[StatusBar, StatusPosition, ShowWifi, ShowBluetooth, ShowBattery, BatteryPercent, Clock],
         Page::Games => &[Categories, Emulator, Rescan, GameDatabase, GameNames, GameDetails, Open(Page::Artwork)],
         Page::Artwork => &[FetchArt, CleanArt],
-        Page::System => &[Confirm, Keyboard, PanelWidth, RetroConsoles, UpdateChannel, CheckUpdates],
+        Page::System => &[Confirm, Keyboard, PanelWidth, RetroConsoles, CheckUpdates],
         Page::Tools => &[InstallVpk, Storage, Restore, Catalog, CatalogCheck, NoCover, Diagnostics],
     }
 }

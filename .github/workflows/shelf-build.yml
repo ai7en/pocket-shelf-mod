@@ -115,32 +115,38 @@ jobs:
           path: dist/vita/pocket-shelf.vpk
           if-no-files-found: error
 
-  # A run of this workflow itself (a push to main or "Run workflow") replaces
-  # the `shelf-nightly` pre-release, which the app's update check offers. The
-  # release and nightly workflows call this one too; `github.workflow` is the
-  # caller's name there, so they publish their own way.
-  nightly:
+  # A run of this workflow itself (a push to main or "Run workflow") publishes
+  # the build as the release `shelf-build-<run number>`; the app's update check
+  # offers the highest number. The newest three stay. The release and nightly
+  # workflows call this one too; `github.workflow` is the caller's name there,
+  # so they publish their own way.
+  publish:
     needs: vpk
     if: github.workflow == 'Pocket Shelf build' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     concurrency:
-      group: shelf-nightly
+      group: shelf-publish
       cancel-in-progress: false
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: pocket-shelf-vpk
-      - name: Replace the nightly release
+      - name: Publish the build
         env:
           GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.run_number }}
         run: |
           short=${GITHUB_SHA::7}
-          gh release delete shelf-nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
-          gh release create shelf-nightly pocket-shelf.vpk \
+          gh release create "shelf-build-$NUMBER" pocket-shelf.vpk \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Retro Shelf $(date -u +%Y-%m-%d) (${short})" \
-            --notes "Built from main at ${short}. The app's update check installs this build." \
+            --title "Retro Shelf build $NUMBER ($(date -u +%Y-%m-%d))" \
+            --notes "Built from main at ${short}. The app's update check installs the highest build number." \
             --prerelease --latest=false
+          # The old moving release of the commit-based check, and all but the newest three builds.
+          gh release delete shelf-nightly --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName -q '.[].tagName' \
+            | grep '^shelf-build-' | sed 's/^shelf-build-//' | sort -rn | tail -n +4 \
+            | while read -r old; do gh release delete "shelf-build-$old" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true; done
