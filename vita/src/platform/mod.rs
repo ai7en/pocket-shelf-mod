@@ -27,6 +27,7 @@ pub mod folders;
 pub mod gamework;
 pub mod headbin;
 pub mod storage;
+pub mod taiconfig;
 pub mod vitadb;
 pub mod vpk;
 pub mod webproto;

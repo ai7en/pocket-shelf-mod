@@ -25,3 +25,5 @@ pub mod seplugins;
 pub mod shrink;
 #[path = "../../vita/src/platform/webproto.rs"]
 pub mod webproto;
+#[path = "../../vita/src/platform/taiconfig.rs"]
+pub mod taiconfig;

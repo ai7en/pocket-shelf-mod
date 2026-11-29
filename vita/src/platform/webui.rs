@@ -208,6 +208,11 @@ fn handle(mut stream: TcpStream, pin: &str, sender: &Sender<Event>) {
             let _ = send(&mut stream, reply);
             return;
         }
+        ("PUT", "/api/tai") => {
+            let reply = tai_save(&mut stream, &head, leftover);
+            let _ = send(&mut stream, reply);
+            return;
+        }
         ("PUT", "/api/image") => {
             let reply = image(&mut stream, &head, leftover, sender);
             let _ = send(&mut stream, reply);
@@ -232,6 +237,9 @@ fn route(head: &Head, sender: &Sender<Event>) -> Reply {
         ("GET", "/api/settings") => settings(),
         ("GET", "/api/ls") => list(head),
         ("GET", "/api/job") => job_state(),
+        ("GET", "/api/tai") => tai_state(),
+        ("POST", "/api/tai/backup") => tai_backup(head),
+        ("POST", "/api/tai/restore") => tai_restore(head),
         ("POST", "/api/rm") => remove(head, sender),
         ("POST", "/api/mkdir") => make_folder(head),
         ("POST", "/api/install") => install(head, sender),
@@ -594,4 +602,189 @@ fn job_state() -> Reply {
         JobState::Done(Err(why)) => ("error", why.clone()),
     };
     json(format!("{{\"name\":{},\"state\":\"{state}\",\"percent\":{percent},\"result\":{}}}", proto::json_str(&job.name), proto::json_str(&result)))
+}
+
+// The tai config: two files, named by a key and never by a path.
+
+const TAI_FILES: [(&str, &str); 2] = [("ur0", "ur0:tai/config.txt"), ("ux0", "ux0:tai/config.txt")];
+/// Backups kept; the oldest go first.
+const TAI_BACKUPS_MAX: usize = 40;
+
+fn tai_backup_dir() -> String {
+    format!("{DATA}/backup/tai")
+}
+
+fn tai_path(key: Option<&str>) -> Option<&'static str> {
+    TAI_FILES.iter().find(|(name, _)| Some(*name) == key).map(|(_, path)| *path)
+}
+
+fn unix_seconds() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// Write through `<path>.part`.
+fn write_whole(path: &str, bytes: &[u8]) -> Result<(), String> {
+    let part = format!("{path}.part");
+    fs::write(&part, bytes).map_err(|error| format!("{part}: {error}"))?;
+    let _ = fs::remove_file(path);
+    fs::rename(&part, path).map_err(|error| {
+        let _ = fs::remove_file(&part);
+        format!("{path}: {error}")
+    })
+}
+
+/// Copy the config to the backup folder as `<key>-<seconds>.txt` (or
+/// `<key>-auto-<seconds>.txt`); the name. The oldest beyond the limit go.
+fn tai_copy(key: &str, path: &str, automatic: bool) -> Result<String, String> {
+    let bytes = fs::read(path).map_err(|error| format!("{path}: {error}"))?;
+    let dir = tai_backup_dir();
+    fs::create_dir_all(&dir).map_err(|error| format!("{dir}: {error}"))?;
+    let mut name = format!("{key}-{}{}.txt", if automatic { "auto-" } else { "" }, unix_seconds());
+    // Two in one second keep both.
+    let mut n = 1;
+    while fs::metadata(format!("{dir}/{name}")).is_ok() {
+        name = format!("{key}-{}{}-{n}.txt", if automatic { "auto-" } else { "" }, unix_seconds());
+        n += 1;
+    }
+    write_whole(&format!("{dir}/{name}"), &bytes)?;
+    let mut all = tai_backups();
+    if all.len() > TAI_BACKUPS_MAX {
+        all.sort_by_key(|(_, modified, _)| *modified);
+        for (old, _, _) in all.iter().take(all.len() - TAI_BACKUPS_MAX) {
+            let _ = fs::remove_file(format!("{dir}/{old}"));
+        }
+    }
+    log_line(&format!("web: tai backup {name} ({} bytes)", bytes.len()));
+    Ok(name)
+}
+
+/// The backups: name, modified time, size.
+fn tai_backups() -> Vec<(String, u64, u64)> {
+    let Ok(entries) = fs::read_dir(tai_backup_dir()) else { return Vec::new() };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            if !name.ends_with(".txt") {
+                return None;
+            }
+            let meta = entry.metadata().ok()?;
+            let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
+            Some((name, modified, meta.len()))
+        })
+        .collect()
+}
+
+fn tai_state() -> Reply {
+    let mut body = String::from("{\"files\":[");
+    for (at, (key, path)) in TAI_FILES.iter().enumerate() {
+        if at > 0 {
+            body.push(',');
+        }
+        let text = fs::read(path).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        body.push_str(&format!("{{\"key\":\"{key}\",\"path\":{},\"exists\":{}", proto::json_str(path), text.is_some()));
+        if let Some(text) = text {
+            body.push_str(&format!(",\"text\":{}", proto::json_str(&text)));
+        }
+        body.push('}');
+    }
+    // taiHEN reads ux0: first when it has a config.
+    let in_use = if fs::metadata("ux0:tai/config.txt").is_ok_and(|m| m.is_file()) { "ux0" } else { "ur0" };
+    let mut backups = tai_backups();
+    backups.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.cmp(&a.0)));
+    body.push_str(&format!("],\"inUse\":\"{in_use}\",\"backups\":["));
+    for (at, (name, modified, size)) in backups.iter().enumerate() {
+        if at > 0 {
+            body.push(',');
+        }
+        body.push_str(&format!("{{\"name\":{},\"time\":{modified},\"size\":{size}}}", proto::json_str(name)));
+    }
+    body.push_str("]}");
+    json(body)
+}
+
+fn tai_backup(head: &Head) -> Reply {
+    let key = head.get("file");
+    let Some(path) = tai_path(key) else { return fail(400, "file") };
+    match tai_copy(key.unwrap_or(""), path, false) {
+        Ok(name) => json(format!("{{\"ok\":true,\"name\":{}}}", proto::json_str(&name))),
+        Err(why) => fail(500, &why),
+    }
+}
+
+fn warnings_json(report: &super::taiconfig::Report) -> String {
+    let list = |items: &[String]| items.iter().map(|item| proto::json_str(item)).collect::<Vec<_>>().join(",");
+    format!("\"errors\":[{}],\"warnings\":[{}]", list(&report.errors), list(&report.warnings))
+}
+
+/// Put `text` in the config: the current file is backed up first, the new
+/// one goes through `.part` and is read back; a copy that differs is undone.
+fn tai_write(key: &str, path: &str, text: &str) -> Result<(), String> {
+    if fs::metadata(path).is_ok() {
+        tai_copy(key, path, true)?;
+    }
+    let original = fs::read(path).ok();
+    if let Some(folder) = path.rsplit_once('/').map(|(folder, _)| folder) {
+        let _ = fs::create_dir_all(folder);
+    }
+    write_whole(path, text.as_bytes())?;
+    if fs::read(path).ok().as_deref() != Some(text.as_bytes()) {
+        if let Some(original) = original {
+            let _ = write_whole(path, &original);
+        }
+        return Err(format!("{path} did not read back as written"));
+    }
+    log_line(&format!("web: tai config {path} written ({} bytes)", text.len()));
+    Ok(())
+}
+
+/// `PUT /api/tai?file=ur0|ux0[&dry=1]`: the body is the new text. With `dry`
+/// only the findings come back.
+fn tai_save(stream: &mut TcpStream, head: &Head, leftover: Vec<u8>) -> Reply {
+    let key = head.get("file");
+    let Some(path) = tai_path(key) else { return fail(400, "file") };
+    if head.length > super::taiconfig::MAX_BYTES as u64 {
+        return fail(413, "file size");
+    }
+    let mut body = leftover;
+    body.truncate(head.length as usize);
+    let mut chunk = vec![0u8; CHUNK];
+    while (body.len() as u64) < head.length {
+        let want = ((head.length as usize) - body.len()).min(CHUNK);
+        match stream.read(&mut chunk[..want]) {
+            Ok(0) | Err(_) => return fail(400, "upload cut short"),
+            Ok(n) => body.extend_from_slice(&chunk[..n]),
+        }
+    }
+    let Ok(text) = String::from_utf8(body) else { return fail(400, "not UTF-8 text") };
+    let report = super::taiconfig::check(&text);
+    let findings = report;
+    if !findings.errors.is_empty() {
+        return (400, "application/json; charset=utf-8", format!("{{\"error\":\"errors\",{}}}", warnings_json(&findings)).into_bytes());
+    }
+    if head.get("dry") == Some("1") {
+        return json(format!("{{\"ok\":true,{}}}", warnings_json(&findings)));
+    }
+    match tai_write(key.unwrap_or(""), path, &text) {
+        Ok(()) => json(format!("{{\"ok\":true,{}}}", warnings_json(&findings))),
+        Err(why) => fail(500, &why),
+    }
+}
+
+/// `POST /api/tai/restore?file=ur0|ux0&name=<backup>`.
+fn tai_restore(head: &Head) -> Reply {
+    let key = head.get("file");
+    let Some(path) = tai_path(key) else { return fail(400, "file") };
+    let Some(name) = head.get("name").filter(|name| proto::plain_name(name) && name.ends_with(".txt")) else { return fail(400, "name") };
+    let Ok(bytes) = fs::read(format!("{}/{name}", tai_backup_dir())) else { return fail(404, "no backup") };
+    let Ok(text) = String::from_utf8(bytes) else { return fail(400, "not UTF-8 text") };
+    let report = super::taiconfig::check(&text);
+    if !report.errors.is_empty() {
+        let findings = report;
+        return (400, "application/json; charset=utf-8", format!("{{\"error\":\"errors\",{}}}", warnings_json(&findings)).into_bytes());
+    }
+    match tai_write(key.unwrap_or(""), path, &text) {
+        Ok(()) => ok(),
+        Err(why) => fail(500, &why),
+    }
 }
