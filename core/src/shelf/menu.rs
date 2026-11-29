@@ -89,11 +89,11 @@ pub fn items(page: Page) -> &'static [Item] {
     use Item::*;
     match page {
         Page::Main => &[Sort, Open(Page::Appearance), Open(Page::Games), Open(Page::Tools), Open(Page::System), RescanTab, Language],
-        Page::Appearance => &[Theme, View, TextSize, PanelWidth, Details, Backdrop, IconBox, Open(Page::Status)],
+        Page::Appearance => &[Theme, View, TextSize, Details, Backdrop, IconBox, Open(Page::Status)],
         Page::Status => &[StatusBar, StatusPosition, ShowWifi, ShowBluetooth, ShowBattery, BatteryPercent, Clock],
         Page::Games => &[Categories, Emulator, Rescan, GameDatabase, GameNames, GameDetails, Open(Page::Artwork)],
         Page::Artwork => &[FetchArt, CleanArt],
-        Page::System => &[Confirm, Keyboard, RetroConsoles, UpdateChannel, CheckUpdates],
+        Page::System => &[Confirm, Keyboard, PanelWidth, RetroConsoles, UpdateChannel, CheckUpdates],
         Page::Tools => &[InstallVpk, Storage, Restore, Catalog, CatalogCheck, NoCover, Diagnostics],
     }
 }
