@@ -402,7 +402,7 @@ impl Shelf {
             let key = PictureKey::Backdrop { id: id.clone(), file: path.clone() };
             if let Some((tex, ..)) = decoded {
                 self.wanted = Some(key.clone());
-                self.show_backdrop(super::Shown { key, tex, ready_at: None });
+                self.show_backdrop(super::Shown { key, tex, blur: None, ready_at: None });
             }
             self.library.patch(&id, |c| c.backdrop = Some(path));
             self.settings.folders.backdrops = dir;

@@ -85,7 +85,7 @@ impl Shelf {
                             let key = PictureKey::Backdrop { id: id.clone(), file: file.clone() };
                             if let Some(tex) = self.online_tex[1].take() {
                                 self.wanted = Some(key.clone());
-                                self.show_backdrop(super::Shown { key, tex, ready_at: None });
+                                self.show_backdrop(super::Shown { key, tex, blur: None, ready_at: None });
                             }
                             self.library.patch(&id, |c| c.backdrop = Some(file));
                         }

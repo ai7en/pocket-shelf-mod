@@ -4,10 +4,10 @@
 
 use super::chrome::{hints, Button};
 use super::tween::Tween;
-use crate::gfx::{Gfx, Rect};
+use crate::gfx::{Color, Format, Gfx, Rect};
 use crate::shapes::Icon;
 use crate::text::Role;
-use crate::theme::Theme;
+use crate::theme::{Glass, Theme};
 use crate::touch::Hit;
 use crate::{H, W};
 
@@ -49,6 +49,75 @@ impl Size {
         let scaled = base * WIDTH_PERCENT.load(std::sync::atomic::Ordering::Relaxed) as f32 / 100.0;
         scaled.min(W - 2.0 * MARGIN)
     }
+}
+
+/// The card of a drawer or a sheet: flat in the themes of a color, glass over
+/// the blurred backdrop in the glass themes. Without a backdrop on screen the
+/// glass is the panel color, a little see-through.
+pub fn card(gfx: &mut Gfx, theme: &Theme, card: Rect) {
+    const RADIUS: f32 = 24.0;
+    let white = Color::rgb(0xffffff);
+    if theme.glass == Glass::None {
+        gfx.round_rect(card, RADIUS, 0.0, theme.panel);
+        return;
+    }
+    match gfx.glass_blur {
+        Some(blur) => {
+            // The thumbnail covers the screen: the card shows its own part.
+            let t = gfx.textures.get(blur);
+            let (tw, th) = (t.w as f32, t.h as f32);
+            let src = Rect::new(card.x / W * tw, card.y / H * th, card.w / W * tw, card.h / H * th);
+            gfx.image_rounded(blur, src, card, white, RADIUS);
+        }
+        None => gfx.round_rect(card, RADIUS, 0.0, theme.panel.with_a(0xe6)),
+    }
+    // The tint that keeps text readable over a bright backdrop.
+    let tint = match theme.glass {
+        Glass::Liquid => Color::rgb(0x0a1224).with_a(0x66),
+        Glass::Blur => Color::rgb(0x000000).with_a(0x80),
+        _ => theme.panel.with_a(0xa6),
+    };
+    gfx.round_rect(card, RADIUS, 0.0, tint);
+    match theme.glass {
+        Glass::Liquid => {
+            // A bright rim, a second one inside it and a highlight along the
+            // top edge, where the glass catches the light.
+            gfx.round_rect(card, RADIUS, 1.5, white.with_a(0x59));
+            gfx.round_rect(card.grow(-3.0), RADIUS - 3.0, 1.0, white.with_a(0x1f));
+            gfx.fill(Rect::new(card.x + RADIUS, card.y + 1.5, card.w - 2.0 * RADIUS, 2.0), white.with_a(0x66));
+            gfx.fill(Rect::new(card.x + RADIUS * 2.0, card.y + 3.5, card.w - 4.0 * RADIUS, 1.0), white.with_a(0x26));
+        }
+        Glass::Acrylic => {
+            let noise = match gfx.glass_noise {
+                Some(noise) => noise,
+                None => {
+                    let noise = gfx.add_texture(NOISE_W, NOISE_H, Format::Rgba8, grain(), false);
+                    gfx.glass_noise = Some(noise);
+                    noise
+                }
+            };
+            gfx.image_rounded(noise, Rect::new(0.0, 0.0, NOISE_W as f32, NOISE_H as f32), card, white, RADIUS);
+            gfx.round_rect(card, RADIUS, 1.0, theme.line.with_a(0xb0));
+        }
+        _ => gfx.round_rect(card, RADIUS, 1.0, white.with_a(0x2e)),
+    }
+}
+
+/// Acrylic's grain: a texture stretched about 3× over the card, nearest
+/// neighbor, so it reads as fine noise.
+const NOISE_W: u32 = 192;
+const NOISE_H: u32 = 170;
+
+fn grain() -> Vec<u8> {
+    let mut seed = 0x9e37_79b9u32;
+    (0..NOISE_W * NOISE_H)
+        .flat_map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let light = (seed >> 16) & 1 == 1;
+            let alpha = ((seed >> 24) % 14) as u8;
+            if light { [255, 255, 255, alpha] } else { [0, 0, 0, alpha] }
+        })
+        .collect()
 }
 
 /// Pixels per second a long value scrolls, and the pause at each end.
@@ -107,7 +176,7 @@ impl Drawer {
         let x = W - MARGIN - width + (1.0 - slide) * (width + MARGIN);
         let card = Rect::new(x, MARGIN, width, H - 2.0 * MARGIN);
         gfx.shadow(card, 24.0, 16.0, crate::gfx::BLACK.with_a(80));
-        gfx.round_rect(card, 24.0, 0.0, theme.panel);
+        self::card(gfx, theme, card);
         gfx.hit(card, Hit::Block);
         let mut drawer = Drawer { theme: *theme, x: x + PAD_X, w: width - 2.0 * PAD_X, y: MARGIN + PAD_Y, bottom: H - MARGIN - PAD_Y, index: 0, selectable: false, notes: Vec::new() };
         let heading = title.to_uppercase();
@@ -226,7 +295,8 @@ impl Drawer {
         let top = y;
         // Whatever stands under the note (a row a long note reaches) is covered
         // rather than drawn through.
-        gfx.fill(Rect::new(self.x - 8.0, top - 4.0, self.w + 16.0, bottom - top + 8.0), self.theme.panel);
+        let backing = if self.theme.glass == Glass::None { self.theme.panel } else { self.theme.panel.with_a(0xd9) };
+        gfx.fill(Rect::new(self.x - 8.0, top - 4.0, self.w + 16.0, bottom - top + 8.0), backing);
         for line in &lines {
             gfx.text_top(Role::Small, self.x, y, self.theme.dim, line);
             y += line_h + 4.0;

@@ -10,11 +10,23 @@ pub enum ThemeId {
     Ember,
     Daylight,
     Dynamic,
+    LiquidGlass,
+    Blur,
+    Acrylic,
 }
 
 impl ThemeId {
-    pub const ALL: [ThemeId; 6] =
-        [ThemeId::Midnight, ThemeId::Aurora, ThemeId::Sakura, ThemeId::Ember, ThemeId::Daylight, ThemeId::Dynamic];
+    pub const ALL: [ThemeId; 9] = [
+        ThemeId::Midnight,
+        ThemeId::Aurora,
+        ThemeId::Sakura,
+        ThemeId::Ember,
+        ThemeId::Daylight,
+        ThemeId::Dynamic,
+        ThemeId::LiquidGlass,
+        ThemeId::Blur,
+        ThemeId::Acrylic,
+    ];
 
     /// The id saved in `settings.json`.
     pub fn key(self) -> &'static str {
@@ -25,12 +37,28 @@ impl ThemeId {
             ThemeId::Ember => "ember",
             ThemeId::Daylight => "daylight",
             ThemeId::Dynamic => "dynamic",
+            ThemeId::LiquidGlass => "liquid-glass",
+            ThemeId::Blur => "blur",
+            ThemeId::Acrylic => "acrylic",
         }
     }
 
     pub fn from_key(key: &str) -> Option<ThemeId> {
         ThemeId::ALL.into_iter().find(|id| id.key() == key)
     }
+}
+
+/// How a theme draws its drawers and sheets: a flat card, or glass over the
+/// screen's blurred backdrop (`panel::card`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Glass {
+    None,
+    /// Clear glass: light blur, a bright rim and a highlight along the top.
+    Liquid,
+    /// Frosted: the backdrop heavily blurred under a dark tint.
+    Blur,
+    /// Fluent's acrylic: blur, a tint and a fine grain.
+    Acrylic,
 }
 
 pub const DEFAULT_THEME: ThemeId = ThemeId::Midnight;
@@ -56,6 +84,7 @@ pub struct Theme {
     pub tile: Color,
     /// Dimmer over the screen while a panel is open.
     pub scrim: Color,
+    pub glass: Glass,
 }
 
 const fn theme(id: ThemeId, name: &'static str, c: [u32; 9], scrim: u32) -> Theme {
@@ -72,16 +101,24 @@ const fn theme(id: ThemeId, name: &'static str, c: [u32; 9], scrim: u32) -> Them
         line: Color::rgb(c[7]),
         tile: Color::rgb(c[8]),
         scrim: Color::rgba(scrim),
+        glass: Glass::None,
     }
 }
 
-pub const THEMES: [Theme; 6] = [
+const fn glass(base: Theme, glass: Glass) -> Theme {
+    Theme { glass, ..base }
+}
+
+pub const THEMES: [Theme; 9] = [
     theme(ThemeId::Midnight, "Midnight", [0x101a36, 0x02040c, 0xffffff, 0x9aa8c0, 0x55627a, 0x22d3ee, 0x0b1226, 0x2a3654, 0x1a2440], 0x00000099),
     theme(ThemeId::Aurora, "Aurora", [0x0a2e24, 0x020b08, 0xecfdf5, 0x8fb8a8, 0x4a7163, 0x34d399, 0x071c16, 0x1d4638, 0x12352b], 0x00000099),
     theme(ThemeId::Sakura, "Sakura", [0x33122b, 0x0d040b, 0xfff1f7, 0xcfa3bd, 0x7d5069, 0xf472b6, 0x210c1c, 0x4d2342, 0x3a1731], 0x00000099),
     theme(ThemeId::Ember, "Ember", [0x33180a, 0x0c0502, 0xfff7ed, 0xc2a48f, 0x7a5b45, 0xfb923c, 0x200f06, 0x4d2c18, 0x3b1e0e], 0x00000099),
     theme(ThemeId::Daylight, "Daylight", [0xf8fafc, 0xd5deea, 0x0f172a, 0x475569, 0x94a3b8, 0x4f46e5, 0xffffff, 0xcbd5e1, 0xe2e8f0], 0x0f172a80),
     theme(ThemeId::Dynamic, "Dynamic", [0x101a36, 0x02040c, 0xffffff, 0x9aa8c0, 0x55627a, 0x22d3ee, 0x0b1226, 0x2a3654, 0x1a2440], 0x00000099),
+    glass(theme(ThemeId::LiquidGlass, "Liquid Glass", [0x2a4a82, 0x0b1630, 0xffffff, 0xb4c6e6, 0x6a7fa8, 0x7dd3fc, 0x16264a, 0x4a6aa6, 0x23396b], 0x0a12288c), Glass::Liquid),
+    glass(theme(ThemeId::Blur, "Blur", [0x2a2a30, 0x07070a, 0xffffff, 0xb0b0ba, 0x66666f, 0xc4b5fd, 0x16161a, 0x3a3a44, 0x24242a], 0x00000099), Glass::Blur),
+    glass(theme(ThemeId::Acrylic, "Acrylic", [0x1f2a3a, 0x0a0d12, 0xffffff, 0xb6c0cf, 0x6b7686, 0x60cdff, 0x23282f, 0x3d4652, 0x2b323b], 0x0000008c), Glass::Acrylic),
 ];
 
 pub fn theme_by_id(id: ThemeId) -> Theme {

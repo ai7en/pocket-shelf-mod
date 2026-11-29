@@ -69,6 +69,57 @@ pub struct Picture {
     /// whole picture. The selection ring and the icon box are drawn around
     /// this part.
     pub content: [u32; 4],
+    /// A backdrop's blurred thumbnail, `BLUR_W`×`BLUR_H` RGBA, which the glass
+    /// themes draw stretched under their panels; empty for any other picture.
+    pub blur: Vec<u8>,
+}
+
+/// The size of [`Picture::blur`].
+pub const BLUR_W: u32 = 48;
+pub const BLUR_H: u32 = 27;
+
+/// The picture reduced to `BLUR_W`×`BLUR_H` cells (every second texel of a
+/// cell) and smoothed by a 3×3 average; a stretched bilinear copy of it reads
+/// as a heavy blur of the picture.
+pub fn blur_thumbnail(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
+    let (w, h, bw, bh) = (w as usize, h as usize, BLUR_W as usize, BLUR_H as usize);
+    if w < bw || h < bh || rgba.len() < w * h * 4 {
+        return Vec::new();
+    }
+    let mut cells = vec![[0u32; 3]; bw * bh];
+    for cy in 0..bh {
+        for cx in 0..bw {
+            let (x0, x1, y0, y1) = (cx * w / bw, (cx + 1) * w / bw, cy * h / bh, (cy + 1) * h / bh);
+            let (mut sum, mut count) = ([0u32; 3], 0u32);
+            for y in (y0..y1).step_by(2) {
+                for x in (x0..x1).step_by(2) {
+                    let at = (y * w + x) * 4;
+                    sum[0] += rgba[at] as u32;
+                    sum[1] += rgba[at + 1] as u32;
+                    sum[2] += rgba[at + 2] as u32;
+                    count += 1;
+                }
+            }
+            let count = count.max(1);
+            cells[cy * bw + cx] = [sum[0] / count, sum[1] / count, sum[2] / count];
+        }
+    }
+    let mut out = Vec::with_capacity(bw * bh * 4);
+    for cy in 0..bh {
+        for cx in 0..bw {
+            let (mut sum, mut count) = ([0u32; 3], 0u32);
+            for y in cy.saturating_sub(1)..(cy + 2).min(bh) {
+                for x in cx.saturating_sub(1)..(cx + 2).min(bw) {
+                    for (c, s) in sum.iter_mut().enumerate() {
+                        *s += cells[y * bw + x][c];
+                    }
+                    count += 1;
+                }
+            }
+            out.extend_from_slice(&[(sum[0] / count) as u8, (sum[1] / count) as u8, (sum[2] / count) as u8, 255]);
+        }
+    }
+    out
 }
 
 /// Texels with less alpha than this count as see-through (an antialiased
@@ -80,7 +131,9 @@ impl Picture {
     /// decoded the picture, not in a frame (it reads every texel).
     pub fn new(w: u32, h: u32, rgba: Vec<u8>, accent: Option<u32>) -> Picture {
         let content = visible_box(&rgba, w, h);
-        Picture { w, h, rgba, accent, content }
+        // Only a backdrop is big enough to be drawn under a panel.
+        let blur = if w >= 256 && h >= 128 { blur_thumbnail(&rgba, w, h) } else { Vec::new() };
+        Picture { w, h, rgba, accent, content, blur }
     }
 }
 
@@ -823,5 +876,17 @@ pub trait Host {
     /// `ok` or `error <reason>`.
     fn update_result(&mut self) -> String {
         String::new()
+    }
+
+    #[test]
+    fn a_blur_thumbnail_keeps_the_color_and_the_size() {
+        let (w, h) = (512u32, 288u32);
+        let rgba: Vec<u8> = (0..w * h).flat_map(|_| [200u8, 100, 50, 255]).collect();
+        let blur = blur_thumbnail(&rgba, w, h);
+        assert_eq!(blur.len(), (BLUR_W * BLUR_H * 4) as usize);
+        assert!(blur.chunks(4).all(|p| p == [200, 100, 50, 255]));
+        assert!(blur_thumbnail(&rgba, 10, 10).is_empty());
+        assert!(Picture::new(144, 80, vec![0; 144 * 80 * 4], None).blur.is_empty());
+        assert_eq!(Picture::new(w, h, rgba, None).blur.len(), blur.len());
     }
 }

@@ -81,6 +81,8 @@ const AMBIENT_ALPHA: u8 = 0x55;
 struct Shown {
     key: PictureKey,
     tex: TexId,
+    /// Its blurred thumbnail, for the glass themes.
+    blur: Option<TexId>,
     /// When it was first drawn complete, for the fade.
     ready_at: Option<u64>,
 }
@@ -503,8 +505,8 @@ impl Shelf {
             if let Some(at) = self.ahead_asked.iter().position(|k| *k == key) {
                 self.ahead_asked.remove(at);
                 if let Some(picture) = picture {
-                    let tex = gfx.add_texture(picture.w, picture.h, Format::Rgba8, picture.rgba, true);
-                    self.ahead.insert(0, Shown { key, tex, ready_at: None });
+                    let shown = upload_backdrop(gfx, key, picture);
+                    self.ahead.insert(0, shown);
                 }
             }
             // Any other backdrop the selection no longer asks for is dropped.
@@ -515,8 +517,8 @@ impl Shelf {
             None => self.clear_backdrop(gfx),
             Some(_) if self.backdrop.as_ref().is_some_and(|b| b.key == key) => {}
             Some(picture) => {
-                let tex = gfx.add_texture(picture.w, picture.h, Format::Rgba8, picture.rgba, true);
-                self.show_backdrop(Shown { key, tex, ready_at: None });
+                let shown = upload_backdrop(gfx, key, picture);
+                self.show_backdrop(shown);
             }
         }
     }
@@ -537,6 +539,13 @@ impl Shelf {
             self.kept.insert(0, shown);
         }
     }
+}
+
+/// A decoded backdrop on the GPU, with its blurred thumbnail.
+fn upload_backdrop(gfx: &mut Gfx, key: PictureKey, picture: Picture) -> Shown {
+    let tex = gfx.add_texture(picture.w, picture.h, Format::Rgba8, picture.rgba, true);
+    let blur = (!picture.blur.is_empty()).then(|| gfx.add_texture(crate::host::BLUR_W, crate::host::BLUR_H, Format::Rgba8, picture.blur, true));
+    Shown { key, tex, blur, ready_at: None }
 }
 
 /// The value `delta` steps from `current` in `all`, wrapping.
@@ -1461,8 +1470,17 @@ impl Shelf {
         while self.kept.len() > BACKDROPS_KEPT {
             if let Some(old) = self.kept.pop() {
                 gfx.textures.free(old.tex);
+                if let Some(blur) = old.blur {
+                    gfx.textures.free(blur);
+                }
             }
         }
+        // What the glass themes' panels blur: the backdrop on screen.
+        gfx.glass_blur = if self.settings.backdrop {
+            [&self.backdrop, &self.under].into_iter().flatten().filter_map(|b| b.blur).find(|&t| gfx.textures.ready(t))
+        } else {
+            None
+        };
         let colors = (theme.bg_top, theme.bg_bottom);
         let background = match self.background {
             Some((c, tex)) if c == colors => tex,
@@ -1610,7 +1628,7 @@ impl Shelf {
         gfx.hit(Rect::new(0.0, 0.0, crate::W, crate::H), Hit::Back);
         let card = Rect::new(16.0, crate::H - 16.0 - height + (1.0 - slide) * 160.0, crate::W - 32.0, height);
         gfx.shadow(card, 24.0, 16.0, crate::gfx::BLACK.with_a(80));
-        gfx.round_rect(card, 24.0, 0.0, theme.panel);
+        panel::card(gfx, &theme, card);
         gfx.hit(card, Hit::Block);
         let left = (crate::W - 832.0) / 2.0;
         let mut y = card.y + 20.0;
@@ -1777,6 +1795,9 @@ impl Shelf {
                     ThemeId::Ember => th.ember,
                     ThemeId::Daylight => th.daylight,
                     ThemeId::Dynamic => th.dynamic,
+                    ThemeId::LiquidGlass => th.liquid_glass,
+                    ThemeId::Blur => th.blur,
+                    ThemeId::Acrylic => th.acrylic,
                 };
                 (t.theme, Some(name.into()), None, Both)
             }
