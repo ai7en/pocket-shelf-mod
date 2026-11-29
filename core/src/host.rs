@@ -180,6 +180,18 @@ mod visible_tests {
     use super::*;
 
     #[test]
+    fn a_blur_thumbnail_keeps_the_color_and_the_size() {
+        let (w, h) = (512u32, 288u32);
+        let rgba: Vec<u8> = (0..w * h).flat_map(|_| [200u8, 100, 50, 255]).collect();
+        let blur = blur_thumbnail(&rgba, w, h);
+        assert_eq!(blur.len(), (BLUR_W * BLUR_H * 4) as usize);
+        assert!(blur.chunks(4).all(|p| p == [200, 100, 50, 255]));
+        assert!(blur_thumbnail(&rgba, 10, 10).is_empty());
+        assert!(Picture::new(144, 80, vec![0; 144 * 80 * 4], None).blur.is_empty());
+        assert_eq!(Picture::new(w, h, rgba, None).blur.len(), blur.len());
+    }
+
+    #[test]
     fn the_visible_box_skips_clear_bars_and_faint_edges() {
         // 8×6: clear except a 4×2 block at (2, 2), with a faint texel at
         // (0, 0).
@@ -876,17 +888,5 @@ pub trait Host {
     /// `ok` or `error <reason>`.
     fn update_result(&mut self) -> String {
         String::new()
-    }
-
-    #[test]
-    fn a_blur_thumbnail_keeps_the_color_and_the_size() {
-        let (w, h) = (512u32, 288u32);
-        let rgba: Vec<u8> = (0..w * h).flat_map(|_| [200u8, 100, 50, 255]).collect();
-        let blur = blur_thumbnail(&rgba, w, h);
-        assert_eq!(blur.len(), (BLUR_W * BLUR_H * 4) as usize);
-        assert!(blur.chunks(4).all(|p| p == [200, 100, 50, 255]));
-        assert!(blur_thumbnail(&rgba, 10, 10).is_empty());
-        assert!(Picture::new(144, 80, vec![0; 144 * 80 * 4], None).blur.is_empty());
-        assert_eq!(Picture::new(w, h, rgba, None).blur.len(), blur.len());
     }
 }
