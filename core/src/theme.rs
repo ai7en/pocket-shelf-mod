@@ -200,6 +200,7 @@ pub fn dynamic_theme(rgb: u32) -> Theme {
         line: hsl(hue, surface * 0.6, 0.25),
         tile: hsl(hue, surface * 0.7, 0.19),
         scrim: Color::rgba(0x00000099),
+        glass: Glass::None,
     }
 }
 
