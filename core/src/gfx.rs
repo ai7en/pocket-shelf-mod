@@ -268,6 +268,8 @@ pub struct Gfx {
     pub cmds: Vec<Cmd>,
     /// The text size setting's factor on each role's size (`Gfx::style`).
     pub text_scale: f32,
+    /// The shelf's clock in ms, for what moves by itself (a long value's scroll).
+    pub now_ms: u64,
     pub work: FrameWork,
     pub(crate) fonts: FontState,
     pub(crate) shapes: HashMap<u64, TexId>,
@@ -294,7 +296,7 @@ impl Gfx {
     pub fn new() -> Self {
         let mut textures = Textures::default();
         let fonts = FontState::new(&mut textures);
-        Gfx { textures, cmds: Vec::with_capacity(1024), text_scale: 1.0, work: FrameWork::default(), fonts, shapes: HashMap::new(), clip_px: None, hits: Vec::new() }
+        Gfx { textures, cmds: Vec::with_capacity(1024), text_scale: 1.0, now_ms: 0, work: FrameWork::default(), fonts, shapes: HashMap::new(), clip_px: None, hits: Vec::new() }
     }
 
     /// Start a frame: drop the previous frame's commands, keep the textures.

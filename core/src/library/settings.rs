@@ -119,6 +119,20 @@ keyed!(
 /// `status-bar.json` is: `{"size": "normal"}`.
 pub const TEXT_SIZE_FILE: &str = "text-size.json";
 
+/// The width of the panels that slide in from the right, as a percent of their
+/// usual width, a setting of its own for the reason `status-bar.json` is:
+/// `{"step": 0}`, an index into [`PANEL_WIDTHS`].
+pub const PANEL_WIDTH_FILE: &str = "panel-width.json";
+pub const PANEL_WIDTHS: [u32; 4] = [100, 115, 130, 145];
+
+pub fn parse_panel_width(bytes: &[u8]) -> u8 {
+    crate::library::read_json(bytes).ok().and_then(|raw| raw.get("step").and_then(Value::as_u64)).map_or(0, |step| step.min(PANEL_WIDTHS.len() as u64 - 1) as u8)
+}
+
+pub fn render_panel_width(step: u8) -> String {
+    format!("{{\n  \"step\": {step}\n}}\n")
+}
+
 impl TextSize {
     /// The factor on each role's size (`Gfx::text_scale`).
     pub fn scale(self) -> f32 {
@@ -508,6 +522,9 @@ impl Settings {
         if let Some(bytes) = host.read(TEXT_SIZE_FILE) {
             settings.text_size = TextSize::parse(&bytes);
         }
+        if let Some(bytes) = host.read(PANEL_WIDTH_FILE) {
+            settings.panel_width = parse_panel_width(&bytes);
+        }
         if let Some(bytes) = host.read(crate::autostart::AUTOSTART_FILE) {
             settings.autostart = crate::autostart::AutoStart::parse(&bytes);
         }
@@ -544,6 +561,8 @@ pub struct Settings {
     pub layout: StatusLayout,
     /// Saved in its own file, `text-size.json` (not rendered here).
     pub text_size: TextSize,
+    /// Saved in its own file, `panel-width.json` (not rendered here).
+    pub panel_width: u8,
     /// Saved in its own file, `keyboard.json` (not rendered here).
     pub keyboard: KeyboardKind,
     /// Saved in its own file, `emulators.json` (not rendered here).
@@ -582,6 +601,7 @@ impl Settings {
             title: None,
             layout: StatusLayout::default(),
             text_size: TextSize::Normal,
+            panel_width: 0,
             keyboard: KeyboardKind::Own,
             emulators: EmulatorChoice::default(),
             game_info: GameInfo::default(),
@@ -745,6 +765,16 @@ mod tests {
         assert_eq!(choice.pick("ra0000001", retroarch), Some(Emulator::RetroArch));
         assert_eq!(choice.pick("ra0000002", emu4vita), Some(Emulator::Emu4Vita));
         assert_eq!(choice.pick("PCSA00069", Emulators::default()), None);
+    }
+
+    #[test]
+    fn the_panel_width_round_trips_and_defaults() {
+        for step in 0..PANEL_WIDTHS.len() as u8 {
+            assert_eq!(parse_panel_width(render_panel_width(step).as_bytes()), step);
+        }
+        assert_eq!(parse_panel_width(b"{\"step\": 99}"), PANEL_WIDTHS.len() as u8 - 1);
+        assert_eq!(parse_panel_width(b"nonsense"), 0);
+        assert_eq!(parse_panel_width(b"{}"), 0);
     }
 
     #[test]

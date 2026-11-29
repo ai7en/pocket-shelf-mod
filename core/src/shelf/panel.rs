@@ -31,12 +31,43 @@ pub enum Size {
     Wide,
 }
 
+/// The width setting's percent of the drawers' usual width (`PANEL_WIDTHS`
+/// in the settings). A drawer has no handle on the settings, and every one
+/// follows the same value, so the shelf sets it when it loads and changes it.
+static WIDTH_PERCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
+
+pub fn set_width_percent(percent: u32) {
+    WIDTH_PERCENT.store(percent, std::sync::atomic::Ordering::Relaxed);
+}
+
 impl Size {
     pub fn width(self) -> f32 {
-        match self {
+        let base = match self {
             Size::Narrow => 464.0,
             Size::Wide => 568.0,
-        }
+        };
+        let scaled = base * WIDTH_PERCENT.load(std::sync::atomic::Ordering::Relaxed) as f32 / 100.0;
+        scaled.min(W - 2.0 * MARGIN)
+    }
+}
+
+/// Pixels per second a long value scrolls, and the pause at each end.
+const MARQUEE_SPEED: f32 = 45.0;
+const MARQUEE_PAUSE: f32 = 1.0;
+
+/// How far a value of `travel` pixels beyond its room has scrolled `seconds`
+/// into the run: a pause, the scroll to the end, a pause, the scroll back.
+pub fn marquee_offset(seconds: f32, travel: f32) -> f32 {
+    let run = travel / MARQUEE_SPEED;
+    let at = seconds.rem_euclid(2.0 * (MARQUEE_PAUSE + run));
+    if at < MARQUEE_PAUSE {
+        0.0
+    } else if at < MARQUEE_PAUSE + run {
+        (at - MARQUEE_PAUSE) * MARQUEE_SPEED
+    } else if at < 2.0 * MARQUEE_PAUSE + run {
+        travel
+    } else {
+        travel - (at - 2.0 * MARQUEE_PAUSE - run) * MARQUEE_SPEED
     }
 }
 
@@ -123,10 +154,22 @@ impl Drawer {
             // a large text size) is cut, never drawn over the label.
             let arrow = if active && step == Step::Both { 24.0 } else { 0.0 };
             let room = right - label_end - 16.0 - arrow;
-            let value = gfx.fit(Role::BodyBold, value, room);
-            let width = gfx.measure(Role::BodyBold, &value);
-            gfx.text(Role::BodyBold, right - width, base, if active { theme.accent } else { theme.dim }, &value);
-            right -= width + 8.0;
+            let full = gfx.measure(Role::BodyBold, value);
+            let color = if active { theme.accent } else { theme.dim };
+            if active && full > room && room > 32.0 {
+                // The selected row's long value scrolls through its room.
+                let left = right - room;
+                let offset = marquee_offset(gfx.now_ms as f32 / 1000.0, full - room);
+                gfx.clip(Some(Rect::new(left, rect.y, room, ROW_H)));
+                gfx.text(Role::BodyBold, left - offset, base, color, value);
+                gfx.clip(None);
+                right -= room + 8.0;
+            } else {
+                let value = gfx.fit(Role::BodyBold, value, room);
+                let width = gfx.measure(Role::BodyBold, &value);
+                gfx.text(Role::BodyBold, right - width, base, color, &value);
+                right -= width + 8.0;
+            }
         }
         if active && step == Step::Both {
             gfx.icon(Icon::ArrowLeft, right - 16.0, rect.y + 10.0, theme.dim);
@@ -163,12 +206,27 @@ impl Drawer {
         }
     }
 
+    /// The height a note of `text` takes.
+    pub fn note_height(&self, gfx: &mut Gfx, text: &str) -> f32 {
+        gfx.wrap(Role::Small, text, self.w).len() as f32 * (gfx.line_height(Role::Small) + 4.0)
+    }
+
+    /// How many rows fit above a note of `text` (at least 1), from the
+    /// current row down.
+    pub fn rows_above_note(&self, gfx: &mut Gfx, text: &str) -> usize {
+        let room = self.bottom - self.note_height(gfx, text) - self.y;
+        (room / (ROW_H + 4.0)).floor().max(1.0) as usize
+    }
+
     /// Draw `text` ending at `bottom`; the top of what it drew.
     fn draw_note(&mut self, gfx: &mut Gfx, text: &str, bottom: f32) -> f32 {
         let lines = gfx.wrap(Role::Small, text, self.w);
         let line_h = gfx.line_height(Role::Small);
         let mut y = bottom - lines.len() as f32 * (line_h + 4.0);
         let top = y;
+        // Whatever stands under the note (a row a long note reaches) is covered
+        // rather than drawn through.
+        gfx.fill(Rect::new(self.x - 8.0, top - 4.0, self.w + 16.0, bottom - top + 8.0), self.theme.panel);
         for line in &lines {
             gfx.text_top(Role::Small, self.x, y, self.theme.dim, line);
             y += line_h + 4.0;
@@ -194,6 +252,28 @@ impl Drawer {
         let mut bottom = self.bottom - (count - 1) as f32 * 40.0 - 36.0;
         for text in std::mem::take(&mut self.notes).iter().rev() {
             bottom = self.draw_note(gfx, text, bottom);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_value_pauses_scrolls_to_its_end_and_back() {
+        let travel = 90.0;
+        assert_eq!(marquee_offset(0.0, travel), 0.0);
+        assert_eq!(marquee_offset(MARQUEE_PAUSE * 0.5, travel), 0.0);
+        let mid = marquee_offset(MARQUEE_PAUSE + 1.0, travel);
+        assert!((mid - MARQUEE_SPEED).abs() < 0.01, "{mid}");
+        assert_eq!(marquee_offset(MARQUEE_PAUSE + travel / MARQUEE_SPEED + 0.5, travel), travel);
+        // A full cycle later it is at the start again.
+        let cycle = 2.0 * (MARQUEE_PAUSE + travel / MARQUEE_SPEED);
+        assert!(marquee_offset(cycle, travel).abs() < 0.01);
+        for tenth in 0..400 {
+            let offset = marquee_offset(tenth as f32 / 10.0, travel);
+            assert!((0.0..=travel).contains(&offset), "{offset}");
         }
     }
 }

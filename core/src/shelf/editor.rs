@@ -135,8 +135,6 @@ pub(super) fn core_name(core: &str) -> &str {
 
 /// Editor rows shown at once; with Open with the list scrolls.
 const EDITOR_VISIBLE: usize = 7;
-/// Room for a value beside its label.
-const VALUE_W: f32 = 320.0;
 /// Picker rows shown at once.
 const PICKER_ROWS: usize = 5;
 /// The picker's fixed rows: Default, Game icon (or None), Browse; the
@@ -696,7 +694,8 @@ impl Shelf {
             ScrapeSource::SteamGridDb => "SteamGridDB",
             ScrapeSource::Libretro => "libretro",
         };
-        let fit = |gfx: &mut Gfx, text: &str| gfx.fit(Role::BodyBold, text, VALUE_W);
+        // The row cuts a value that does not fit, or scrolls it while selected.
+        let fit = |_gfx: &mut Gfx, text: &str| text.to_string();
         let favorite = match (game.favorite, game.emu_favorite) {
             (true, _) => t.on.to_string(),
             (false, true) => fill(t.favorite_in, &[("app", crate::library::settings::Emulator::Emu4Vita.name())]),
@@ -754,9 +753,11 @@ impl Shelf {
         // Every row does something, Reset included.
         drawer.selectable = true;
         // The highlight in the middle where it can be, as the menu scrolls.
-        let first = row.saturating_sub(EDITOR_VISIBLE / 2).min(rows.len().saturating_sub(EDITOR_VISIBLE));
+        // A note stands at the bottom: the rows above it are the ones that fit.
+        let visible = if note.is_empty() { EDITOR_VISIBLE } else { EDITOR_VISIBLE.min(drawer.rows_above_note(gfx, &note)) };
+        let first = row.saturating_sub(visible / 2).min(rows.len().saturating_sub(visible));
         drawer.index = first;
-        for (i, (label, value, step)) in rows.iter().enumerate().skip(first).take(EDITOR_VISIBLE) {
+        for (i, (label, value, step)) in rows.iter().enumerate().skip(first).take(visible) {
             let value = (!value.is_empty()).then_some(value.as_str());
             drawer.row(gfx, label, value, None, i == row, *step);
         }

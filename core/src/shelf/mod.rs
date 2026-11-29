@@ -292,6 +292,7 @@ pub struct Shelf {
 impl Shelf {
     pub fn new(settings: Settings, library: Library, status: Status) -> Shelf {
         let theme = theme_by_id(settings.theme);
+        panel::set_width_percent(crate::library::settings::PANEL_WIDTHS[settings.panel_width as usize]);
         let mut shelf = Shelf {
             theme,
             settings,
@@ -1009,6 +1010,13 @@ impl Shelf {
                 self.placed = None;
                 return;
             }
+            Item::PanelWidth => {
+                use crate::library::settings::{render_panel_width, PANEL_WIDTHS};
+                s.panel_width = (s.panel_width as i32 + delta).clamp(0, PANEL_WIDTHS.len() as i32 - 1) as u8;
+                host.write(crate::library::settings::PANEL_WIDTH_FILE, render_panel_width(s.panel_width).as_bytes());
+                panel::set_width_percent(PANEL_WIDTHS[s.panel_width as usize]);
+                return;
+            }
             Item::Backdrop => {
                 s.backdrop = !s.backdrop;
                 // On: the selected title's backdrop is asked for; off: gone.
@@ -1436,6 +1444,7 @@ impl Shelf {
     }
 
     pub fn draw(&mut self, gfx: &mut Gfx) {
+        gfx.now_ms = self.now / 1000;
         let theme = self.theme;
         if self.clear_pending {
             self.clear_pending = false;
@@ -1794,6 +1803,7 @@ impl Shelf {
                 };
                 (t.details, Some(name.into()), None, Both)
             }
+            Item::PanelWidth => (t.panel_width, Some(format!("{}%", crate::library::settings::PANEL_WIDTHS[s.panel_width as usize])), None, Both),
             Item::TextSize => {
                 use crate::library::settings::TextSize;
                 let z = &t.text_sizes;
