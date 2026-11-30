@@ -102,7 +102,13 @@ pub fn start(sender: Sender<Event>) -> Option<String> {
             return None;
         }
     };
-    let _ = listener.set_nonblocking(true);
+    // Without non-blocking accept the loop waits in accept(), which still
+    // serves requests; it only cannot notice a stop.
+    match listener.set_nonblocking(true) {
+        Ok(()) => {}
+        Err(error) => log_line(&format!("web: set_nonblocking: {error}")),
+    }
+    log_line(&format!("web: bound {:?}", listener.local_addr()));
     let pin = proto::make_pin(now_us());
     let address = format!("{ip}:{PORT}");
     *INFO.lock().ok()? = Some((address.clone(), pin.clone()));
@@ -129,14 +135,18 @@ pub fn stop() {
 fn serve(listener: TcpListener, pin: String, sender: Sender<Event>) {
     while RUNNING.load(Ordering::Acquire) {
         match listener.accept() {
-            Ok((stream, _)) => {
+            Ok((stream, from)) => {
+                log_line(&format!("web: connection from {from}"));
                 let _ = stream.set_nonblocking(false);
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(20)));
                 let _ = stream.set_write_timeout(Some(Duration::from_secs(20)));
                 handle(stream, &pin, &sender);
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(20)),
-            Err(_) => std::thread::sleep(Duration::from_millis(200)),
+            Err(error) => {
+                log_line(&format!("web: accept: {error}"));
+                std::thread::sleep(Duration::from_millis(500));
+            }
         }
     }
     drop(listener);
@@ -175,10 +185,14 @@ fn handle(mut stream: TcpStream, pin: &str, sender: &Sender<Event>) {
         }
     };
     let Some(head) = proto::parse_head(&buffer[..end + 2]) else {
+        log_line("web: bad request head");
         let _ = send(&mut stream, fail(400, "bad request"));
         return;
     };
     let leftover = buffer[end + 4..].to_vec();
+    if head.path != "/api/job" {
+        log_line(&format!("web: {} {}", head.method, head.path));
+    }
     if head.method == "GET" && head.path == "/" {
         let _ = send(&mut stream, (200, "text/html; charset=utf-8", PAGE.as_bytes().to_vec()));
         return;
