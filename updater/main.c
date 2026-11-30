@@ -4,7 +4,7 @@
 
   Installs a Pocket Shelf release that Pocket Shelf downloaded and unpacked,
   then starts Pocket Shelf again. Pocket Shelf cannot install itself: the
-  system's package installer replaces ux0:app/POCKTSHLF, which the running app
+  system's package installer replaces ux0:app/RETROSHLF, which the running app
   is mounted from.
 
   makeHeadBin, fpkg_hmac, promoteApp, the PAF loader and head.bin come from
@@ -40,8 +40,10 @@
 
 #include "sha1.h"
 
-#define APP_ID "POCKTSHLF"
-#define UPDATE_DIR "ux0:data/PocketShelf/update"
+// Retro Shelf, the fork this updater belongs to: its title id and data folder.
+#define APP_ID "RETROSHLF"
+#define DATA_DIR "ux0:data/RetroShelf"
+#define UPDATE_DIR DATA_DIR "/update"
 #define PACKAGE_DIR UPDATE_DIR "/pkg"
 #define HEAD_BIN PACKAGE_DIR "/sce_sys/package/head.bin"
 #define RESULT_FILE UPDATE_DIR "/result.txt"
@@ -222,7 +224,7 @@ static void read_version(char *out, int out_size) {
 // One line per step to ux0:data/PocketShelf/updater.log, appended and closed
 // each time so a hang leaves the last step reached. Outside update/, which
 // Pocket Shelf deletes at its next start.
-#define STEP_LOG "ux0:data/PocketShelf/updater.log"
+#define STEP_LOG DATA_DIR "/updater.log"
 
 static void step(const char *line) {
   SceUID fd = sceIoOpen(STEP_LOG, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND, 0777);

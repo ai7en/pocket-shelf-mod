@@ -874,9 +874,8 @@ pub trait Host {
     fn unix_ms(&self) -> u64 {
         0
     }
-    /// Whether this build can install its own update. The updater app
-    /// installs and starts `POCKTSHLF` only, so a build under another title
-    /// id checks but does not download.
+    /// Whether this build can install its own update: the updater app
+    /// installs and starts this build's title id (`RETROSHLF`).
     fn can_install_update(&self) -> bool {
         false
     }

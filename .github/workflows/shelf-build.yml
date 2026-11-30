@@ -100,6 +100,9 @@ jobs:
       # The console start plugin (shell-boot/) is not built or packed: it is
       # unconfirmed on hardware (docs/NOTES.md, "Plugins"). `make shell-plugin`
       # builds it by hand; the VPK packs vita/package/tai when that exists.
+      # The updater app is built here, not taken from the committed copy: its
+      # title id and data folder are this fork's (updater/main.c).
+      - run: make updater
       - run: make build
 
       # A signed record that this workflow built the VPK from this commit;

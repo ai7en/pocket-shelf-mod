@@ -503,10 +503,9 @@ impl Host for VitaHost {
     }
 
     fn can_install_update(&self) -> bool {
-        // The updater app (updater/main.c) installs and starts
-        // POCKTSHLF only; the side-by-side build checks but does not
-        // download.
-        crate::platform::installed::SELF_TITLE_ID == "POCKTSHLF"
+        // The updater app (updater/main.c) installs and starts RETROSHLF,
+        // this build's title id.
+        crate::platform::installed::SELF_TITLE_ID == "RETROSHLF"
     }
 
     fn update_unpack(&mut self) -> bool {
