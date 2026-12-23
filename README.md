@@ -467,7 +467,7 @@ make build     # VPK at dist/vita/pocket-shelf.vpk
 | [`desktop/`](./desktop/) | A software renderer and a fake host with sample titles, for `make shots` |
 | [`platform-tests/`](./platform-tests/) | The Vita modules with no system calls, built for the desktop so their tests run there |
 | [`updater/`](./updater/), [`psp-boot/`](./psp-boot/), [`shell-boot/`](./shell-boot/) | The updater app, the Adrenaline plugin and the console start plugin (C) |
-| [`tools/`](./tools/) | `make art` (the LiveArea pictures) and `make updater` (the updater's package) |
+| [`tools/`](./tools/) | `make art` (the LiveArea layout), `pixel-art/draw.py` (the icon, splash and LiveArea pictures) and `make updater` (the updater's package) |
 | [`docs/`](./docs/) | [Architecture](./docs/ARCHITECTURE.md), working [notes](./docs/NOTES.md), the port's [plan](./docs/PLAN.md) |
 
 The texts in five languages are in [`core/src/locales.rs`](./core/src/locales.rs).

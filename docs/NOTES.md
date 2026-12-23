@@ -86,9 +86,9 @@ taiHEN plugins (Console start), and NEON results (below).
 - **The title id is compiled in by `vita/build.rs`** from `Cargo.toml`.
   Without it the app listed itself, refused to download updates and failed
   its own package check.
-- **LiveArea PNGs must be indexed 8-bit**; `make art` (`tools/src/art.rs`) quantizes them with
-  capped Floyd-Steinberg dithering (uncapped, the error left reddish dots).
-  The pictures hold no text: the system draws "Start" over the gate image,
+- **LiveArea PNGs must be indexed 8-bit**; `tools/pixel-art/draw.py` saves them
+  with a 256-color palette and `cargo test` in `tools/` checks the form. Only
+  the splash holds text: the system draws "Start" over the gate image,
   which hid a name drawn there. Name, author and version are LiveArea text in
   `template.xml` (frames 2, 3 and 4, VitaShell's layout), from `vita/Cargo.toml`.
   Confirmed on hardware.

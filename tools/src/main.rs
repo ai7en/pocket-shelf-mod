@@ -6,9 +6,8 @@
 //!   cargo run --release --manifest-path tools/Cargo.toml -- wikidata [out dir] [table...]
 //!   cargo run --release --manifest-path tools/Cargo.toml -- wikidata-match [dir]
 //!
-//! (`make art`, `make updater`, `make notices`.) `art` draws the bubble
-//! icon, the splash and the LiveArea into `vita/package/sce_sys/`; `updater`
-//! lays out the updater app built by `updater/Makefile` in
+//! (`make art`, `make updater`, `make notices`.) `art` writes the LiveArea
+//! layout, `template.xml`; `updater` lays out the updater app built by `updater/Makefile` in
 //! `vita/package/updater/`; `notices` writes the third-party licenses the VPK
 //! carries, `vita/package/THIRD_PARTY_NOTICES.txt`; `wikidata` builds the
 //! game details tables the `gamedb-data` release publishes (`make
@@ -17,7 +16,6 @@
 mod art;
 mod manifest;
 mod notices;
-mod png;
 mod updater;
 mod wikidata;
 

@@ -11,7 +11,7 @@ reads and writes that app's saved data unchanged.
 | `vita/` | `Host` on the Vita (title scan, picture decoding, file writes, downloads and the log on worker threads), the vita2d backend, the frame loop, the platform modules (`vita/src/platform/`), and the VPK's other files (`vita/package/`). |
 | `platform-tests/` | The Vita platform modules with no system calls (`accent`, `adrenaline_config`, `dds`, `emu4vita`, `iso`, `retroarch`, `seplugins`), included by path so their tests run on the desktop. |
 | `shell-boot/` | The console start plugin (C, VitaSDK), a taiHEN user plugin for the home screen; `make shell-plugin` puts it in `vita/package/tai/` (`core/src/autostart.rs`, `vita/src/platform/autostart.rs`). |
-| `tools/` | `make art` draws the LiveArea pictures (`tiny-skia`, `fontdue`, a 256-color quantizer); `make updater` lays out the updater's package and its `head.bin`; `make wikidata` builds the game details tables (`ureq`, the core's table format). |
+| `tools/` | `make art` writes the LiveArea layout; `pixel-art/draw.py` (Python, Pillow) draws the icon, splash and LiveArea pictures; `make updater` lays out the updater's package and its `head.bin`; `make wikidata` builds the game details tables (`ureq`, the core's table format). |
 
 ## Drawing
 
@@ -54,7 +54,7 @@ glyph changed.
 | `make test` | Core tests, the platform modules' tests (with `.samples/retroarch-playlists` when present), the tools' tests |
 | `make shots` | Screenshots to `.build/validation/desktop/`; `SHOTS="words"` for those whose names hold them |
 | `make build` | Release VPK to `dist/vita/pocket-shelf.vpk` (`vita/build.sh`); `GITHUB_REF_NAME=shelf-v<version>` sets the version the update check compares |
-| `make art` | Redraw the LiveArea pictures and `template.xml` in `vita/package/sce_sys/` |
+| `make art` | Rewrite `template.xml`, the LiveArea layout |
 | `make updater` | Build the updater app into `vita/package/updater/` (VitaSDK) |
 | `make plugin` | Build the Adrenaline plugin into `vita/package/psp/` (pspdev) |
 | `make shell-plugin` | Build the console start plugin into `vita/package/tai/retroshelf_boot.suprx` (VitaSDK) |

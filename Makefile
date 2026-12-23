@@ -5,7 +5,7 @@
 #   make shots     render every screen to .build/validation/desktop/
 #                  (SHOTS="words" renders the shots whose names hold them)
 #   make build     the VPK at dist/vita/pocket-shelf.vpk
-#   make art       redraw the LiveArea pictures in vita/package/sce_sys/
+#   make art       rewrite the LiveArea layout, template.xml
 #   make updater   rebuild the updater app into vita/package/updater/
 #   make plugin    rebuild the Adrenaline plugin into vita/package/psp/
 #   make notices   rewrite vita/package/THIRD_PARTY_NOTICES.txt after a

@@ -568,12 +568,10 @@ dependencies = [
 name = "shelf-tools"
 version = "0.1.0"
 dependencies = [
- "fontdue",
  "miniz_oxide 0.8.9",
  "serde_json",
  "sha1",
  "shelf-core",
- "tiny-skia",
  "ureq",
 ]
 
