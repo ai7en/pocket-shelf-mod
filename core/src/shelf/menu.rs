@@ -2,7 +2,7 @@
 //! page: the main page holds Appearance (how the shelf looks), Games (what
 //! is listed and what is known about it) and System (the console and the
 //! app); Appearance holds Status bar, Games holds Artwork. Tools holds
-//! Install VPK, Storage, To reinstall and Diagnostics. No page has more
+//! Install VPK, Storage, the old-apps record and Homebrew. No page has more
 //! rows than show at once (`VISIBLE`). Language is the main page's last row,
 //! one press up from the first, so it can be found in a language the user
 //! cannot read.
@@ -15,7 +15,7 @@ pub enum Page {
     Games,
     Artwork,
     System,
-    /// Install VPK, Storage, To reinstall and Diagnostics.
+    /// Install VPK, Storage, the old-apps record and Homebrew.
     Tools,
 }
 
@@ -96,8 +96,8 @@ pub fn items(page: Page) -> &'static [Item] {
         Page::Status => &[StatusBar, StatusPosition, ShowWifi, ShowBluetooth, ShowBattery, BatteryPercent, Clock],
         Page::Games => &[Categories, Emulator, Rescan, GameDatabase, GameNames, GameDetails, Open(Page::Artwork)],
         Page::Artwork => &[FetchArt, CleanArt],
-        Page::System => &[Confirm, Keyboard, PanelWidth, WebInterface, RetroConsoles, CheckUpdates],
-        Page::Tools => &[InstallVpk, Storage, ExportApps, ImportApps, Catalog, CatalogCheck, NoCover, Diagnostics],
+        Page::System => &[Confirm, Keyboard, PanelWidth, WebInterface, RetroConsoles, CheckUpdates, Diagnostics],
+        Page::Tools => &[InstallVpk, Storage, ExportApps, ImportApps, Catalog, CatalogCheck, NoCover],
     }
 }
 
