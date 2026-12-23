@@ -1,6 +1,6 @@
-# Pocket Shelf
+# Retro Shelf
 
-A launcher for the PS Vita. It lists the titles installed on the console
+A launcher for the PS Vita, a fork of Pocket Shelf. It lists the titles installed on the console
 (Vita games, homebrew, PlayStation Mobile, PSP and PS1 games, and system
 applications) and the games in your RetroArch playlists and Emu4Vita++
 favourites, in tabs. Each title
@@ -12,8 +12,8 @@ downloads on worker threads. Up to 0.1 it was a TypeScript app on
 [PocketJS](https://github.com/pocket-stack/pocketjs); 0.2 replaced it and kept
 its saved data.
 
-- Title id `POCKTSHLF`
-- Version 0.6.1
+- Title id `RETROSHLF`
+- Version 0.7.0
 
 <p align="center">
   <img src="./screenshots/home.png" width="720" alt="Pocket Shelf's Home view on the Games tab in the Dynamic theme: the selected title's icon large at the left in a white ring, the next titles smaller after it, the title's name, platform and category, a Launch button, and the game's release year, genre, developer, publisher and players from Wikidata, over the title's backdrop." />
@@ -87,38 +87,25 @@ the colored tiles with initials stand in for game icons.
 - **Console start** (SELECT ▸ System ▸ Console start): Pocket Shelf opens a few
   seconds after the console starts, and again when a game it started closes,
   through a taiHEN plugin (see [Console start](#console-start)).
-- **Five languages:** English, Turkish, German, French and Spanish.
+- **Six languages:** English, Turkish, German, French, Spanish and Russian.
 - **Web interface** (SELECT ▸ System ▸ Web interface): open the address and PIN the row shows in a browser on the same network to browse and upload files, install VPKs, compress or unpack ISO and CSO images, and set box art and backdrops. The **Plugins** tab edits `ur0:tai/config.txt` with a check before each save, a backup before each write and a list of backups to restore. The settings are shown, not changed.
 - **Liquid Glass, Blur and Acrylic themes**: panels and menus draw over a blurred copy of the backdrop.
-- **Updates from GitHub** on the channel you pick (see [Updates](#updates)).
+- **Old apps record:** **SELECT ▸ Tools ▸ Export old apps** writes every title this card has had to `old-apps.tsv`; **Import old apps** reads it back (copy the file to `ux0:/data/RetroShelf/` first). The VitaDB catalog marks the missing homebrew.
+- **Updates from GitHub** (see [Updates](#updates)).
 
 ## Install
 
-1. Get Pocket Shelf from one of these:
-   - **VitaDB:** [Pocket Shelf on VitaDB](https://www.rinnegatamante.eu/vitadb/#/info/1704).
-     The VitaDB Downloader app on the Vita downloads and installs it; go on to
-     step 3. VitaDB lists a new release after its maintainer adds it, so it
-     can be a version behind GitHub.
-   - **GitHub:** download `pocket-shelf.vpk` from the newest tagged release,
-     or build it yourself (see [Building](#building)).
-
-   [![Newest release](https://img.shields.io/github/v/release/fthdgn-gh/pocket-shelf?include_prereleases&sort=semver&label=newest%20release)](https://github.com/fthdgn-gh/pocket-shelf/releases)
-
-   There is no stable release yet. The current one is the beta
-   [`shelf-v0.6.1-beta.1`](https://github.com/fthdgn-gh/pocket-shelf/releases/tag/shelf-v0.6.1-beta.1)
-   ([download the VPK](https://github.com/fthdgn-gh/pocket-shelf/releases/download/shelf-v0.6.1-beta.1/pocket-shelf.vpk)).
-   GitHub marks betas as pre-releases, so its "Latest" label does not point to
-   them. Releases come in three channels:
-   - **Stable:** tested on hardware.
-   - **Beta** (marked pre-release): new features, tested less.
-   - **Nightly** (`shelf-nightly`, when available): the current `main`, untested.
-   Each release's VPK carries a signed build provenance from GitHub Actions:
-   `gh attestation verify pocket-shelf.vpk -R fthdgn-gh/pocket-shelf` checks
-   that the file was built by this repository's workflow, and from which
-   commit.
-2. Copy the VPK from GitHub to the Vita and install it with VitaShell.
-3. Open Pocket Shelf from the home screen. On the first start it scans the
+1. Download `pocket-shelf.vpk` from the newest release of
+   [`ai7en/pocket-shelf-mod`](https://github.com/ai7en/pocket-shelf-mod/releases)
+   (`shelf-build-<number>`; the highest number is the newest), or build it
+   yourself (see [Building](#building)).
+2. Copy the VPK to the Vita and install it with VitaShell.
+3. Open Retro Shelf from the home screen. On the first start it scans the
    installed titles and shows its progress. Later starts read the saved list.
+
+Retro Shelf installs next to Pocket Shelf and keeps its own data in
+`ux0:/data/RetroShelf/`. Each release's VPK carries a signed build provenance:
+`gh attestation verify pocket-shelf.vpk -R ai7en/pocket-shelf-mod` checks it.
 
 After you install or remove a title, run **SELECT ▸ Games ▸ Rescan titles**.
 
@@ -313,11 +300,11 @@ each reading found, left out, or could not place.
 ### SteamGridDB API key
 
 Create a key in your SteamGridDB profile's preferences. You can type it in the
-app, or put it as one line in `ux0:/data/PocketShelf/steamgriddb.txt`.
+app, or put it as one line in `ux0:/data/RetroShelf/steamgriddb.txt`.
 
 ### Your own box art and backdrops
 
-Pocket Shelf reads PNG files from two folders in `ux0:/data/PocketShelf/`.
+Pocket Shelf reads PNG files from two folders in `ux0:/data/RetroShelf/`.
 Create them if they are not there yet (Find artwork creates them when it
 saves its first picture), and copy files in with VitaShell (USB or FTP):
 
@@ -416,7 +403,7 @@ until it is pressed again.
 
 ## Data
 
-Everything Pocket Shelf saves is in `ux0:/data/PocketShelf/`:
+Everything Pocket Shelf saves is in `ux0:/data/RetroShelf/`:
 
 | File | Holds |
 | --- | --- |
@@ -456,7 +443,7 @@ steps to `updater.log`.
 - **A PSP or PS1 game does not start:** the end of Diagnostics shows the last
   Adrenaline launches (`Boot iso`, `Boot stale`, ...), the boot trigger and the
   ISO driver.
-- **Something is slow or wrong:** `ux0:/data/PocketShelf/log.txt` records each
+- **Something is slow or wrong:** `ux0:/data/RetroShelf/log.txt` records each
   frame over 25 ms with where its time went, each launch, backdrop decode
   times and the scan. Attach it to an issue.
 
