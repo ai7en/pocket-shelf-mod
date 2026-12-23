@@ -567,6 +567,7 @@ pub const SAVED_FILES: &[&str] = &[
     crate::library::played::PLAYS_FILE,
     crate::library::order::SORT_FILE,
     crate::shelf::restore::LEDGER_FILE,
+    crate::shelf::restore::EXPORT_FILE,
     crate::shelf::datadir::DATA_FOLDERS_FILE,
     crate::shelf::catalog::VITADB_CHECK_FILE,
     crate::online::steamgriddb::KEY_FILE,

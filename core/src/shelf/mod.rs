@@ -188,8 +188,8 @@ pub struct Shelf {
     status: Status,
     /// The card's free bytes, read every 30 seconds; None before the first read.
     free: Option<u64>,
-    /// Titles in `known.tsv` that are not installed, counted when the title list or the record changes.
-    missing: usize,
+    /// What the last Export or Import of old apps did, shown in its menu row.
+    apps_note: String,
     /// The status bar's summary text, built each second from the two above.
     summary: String,
     /// The card has less than `LOW_SPACE` free; the summary is drawn in the warning color.
@@ -231,7 +231,6 @@ pub struct Shelf {
     /// SELECT ▸ System ▸ Install VPK.
     vpks: Option<vpk::Vpks>,
     /// SELECT ▸ Tools ▸ To reinstall.
-    restore: Option<restore::Restore>,
     /// SELECT ▸ Tools ▸ Homebrew (VitaDB).
     catalog: Option<catalog::Catalog>,
     /// The VitaDB list of this session; None until fetched.
@@ -247,8 +246,6 @@ pub struct Shelf {
     datadir: Option<datadir::DataPick>,
     /// Every title this card has had, from `known.tsv`; None until read.
     ledger: Option<Vec<restore::Seen>>,
-    /// Title ids of the packages found in `ux0:install` by the last scan.
-    packaged: std::collections::HashSet<String>,
     database: Option<database::DatabaseRun>,
     fetch: Option<artwork::FetchPanel>,
     /// Pictures Fetch artwork applied since the title changes were written.
@@ -331,7 +328,7 @@ impl Shelf {
             dynamic_rest: 0,
             status,
             free: None,
-            missing: 0,
+            apps_note: String::new(),
             summary: String::new(),
             summary_low: false,
             frame: 0,
@@ -355,7 +352,6 @@ impl Shelf {
             rescan: None,
             storage: None,
             vpks: None,
-            restore: None,
             catalog: None,
             catalog_list: None,
             updates: 0,
@@ -364,7 +360,6 @@ impl Shelf {
             data_map: None,
             datadir: None,
             ledger: None,
-            packaged: Default::default(),
             database: None,
             fetch: None,
             fetch_unsaved: 0,
@@ -662,8 +657,6 @@ impl Shelf {
             self.datadir_input(host, step, pressed & confirm != 0, pressed & cancel != 0);
         } else if self.catalog.is_some() {
             self.catalog_input(host, step, pressed & confirm != 0, pressed & SQUARE != 0, pressed & cancel != 0);
-        } else if self.restore.is_some() {
-            self.restore_input(host, step, pressed & TRIANGLE != 0, pressed & cancel != 0);
         } else if self.vpks.is_some() {
             self.vpks_input(host, step, pressed & confirm != 0, pressed & cancel != 0, pressed & SQUARE != 0);
             if pressed & TRIANGLE != 0 {
@@ -1159,8 +1152,12 @@ impl Shelf {
                 self.relist(keep);
                 return;
             }
-            Item::Restore => {
-                self.open_restore(host);
+            Item::ExportApps => {
+                self.export_apps(host);
+                return;
+            }
+            Item::ImportApps => {
+                self.import_apps(host);
                 return;
             }
             Item::Catalog => {
@@ -1563,9 +1560,6 @@ impl Shelf {
         if self.vpks.is_some() {
             self.draw_vpks(gfx);
         }
-        if self.restore.is_some() {
-            self.draw_restore(gfx);
-        }
         if self.catalog.is_some() {
             self.draw_catalog(gfx);
         }
@@ -1911,7 +1905,8 @@ impl Shelf {
             Item::Diagnostics => (t.diagnostics, None, None, Right),
             Item::Storage => (t.storage, None, None, Right),
             Item::InstallVpk => (t.install_vpk, None, None, Right),
-            Item::Restore => (t.restore, None, None, Right),
+            Item::ExportApps => (t.export_apps, (!self.apps_note.is_empty() && self.apps_note.starts_with('E')).then(|| self.apps_note[1..].to_string()), None, Right),
+            Item::ImportApps => (t.import_apps, (!self.apps_note.is_empty() && self.apps_note.starts_with('I')).then(|| self.apps_note[1..].to_string()), None, Right),
             Item::Catalog => (t.catalog, None, None, Right),
             Item::CatalogCheck => (t.catalog_check, on_off(self.vitadb_check.unwrap_or(false)), None, Both),
             Item::NoCover => (t.no_cover_only, on_off(self.library.no_cover_only), None, Both),
@@ -2204,7 +2199,7 @@ mod tests {
     fn every_menu_setting_is_saved() {
         use menu::{items, Item, PAGES};
         let (mut shelf, mut host) = setup(true, PluginState::On);
-        let actions = [Item::RescanTab, Item::FetchArt, Item::CleanArt, Item::Rescan, Item::GameDatabase, Item::CheckUpdates, Item::Diagnostics, Item::Storage, Item::InstallVpk, Item::Restore, Item::Catalog, Item::CatalogCheck, Item::NoCover, Item::Categories, Item::ConsoleStart];
+        let actions = [Item::RescanTab, Item::FetchArt, Item::CleanArt, Item::Rescan, Item::GameDatabase, Item::CheckUpdates, Item::Diagnostics, Item::Storage, Item::InstallVpk, Item::ExportApps, Item::ImportApps, Item::Catalog, Item::CatalogCheck, Item::NoCover, Item::Categories, Item::ConsoleStart];
         let mut checked = 0;
         for page in PAGES {
             for (row, item) in items(page).iter().enumerate() {

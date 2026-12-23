@@ -63,8 +63,10 @@ pub enum Item {
     Storage,
     /// The packages in `ux0:install`, with their names and icons, to install.
     InstallVpk,
-    /// The titles this card has had that are not installed now.
-    Restore,
+    /// Write the record of every title this card has had to `old-apps.tsv`.
+    ExportApps,
+    /// Read `old-apps.tsv` back into that record.
+    ImportApps,
     /// Updates and missing homebrew from VitaDB.
     Catalog,
     /// Fetch the VitaDB list once a session without being asked.
@@ -95,7 +97,7 @@ pub fn items(page: Page) -> &'static [Item] {
         Page::Games => &[Categories, Emulator, Rescan, GameDatabase, GameNames, GameDetails, Open(Page::Artwork)],
         Page::Artwork => &[FetchArt, CleanArt],
         Page::System => &[Confirm, Keyboard, PanelWidth, WebInterface, RetroConsoles, CheckUpdates],
-        Page::Tools => &[InstallVpk, Storage, Restore, Catalog, CatalogCheck, NoCover, Diagnostics],
+        Page::Tools => &[InstallVpk, Storage, ExportApps, ImportApps, Catalog, CatalogCheck, NoCover, Diagnostics],
     }
 }
 
