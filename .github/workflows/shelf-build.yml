@@ -142,7 +142,10 @@ jobs:
           NUMBER: ${{ github.run_number }}
         run: |
           short=${GITHUB_SHA::7}
-          gh release create "shelf-build-$NUMBER" pocket-shelf.vpk \
+          # pocket-shelf.vpk is the same file under the name builds up to 59
+          # download (core/src/updates.rs).
+          cp pocket-shelf.vpk retro-shelf.vpk
+          gh release create "shelf-build-$NUMBER" retro-shelf.vpk pocket-shelf.vpk \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Retro Shelf build $NUMBER ($(date -u +%Y-%m-%d))" \

@@ -39,7 +39,9 @@ pub fn releases_url() -> String {
 }
 /// A release is tagged `shelf-build-<number>`, the number of its build.
 const TAG_PREFIX: &str = "shelf-build-";
-const VPK_NAME: &str = "pocket-shelf.vpk";
+/// The package's name in a release, then the name builds up to 59 look for,
+/// which releases still carry beside it.
+const VPK_NAMES: [&str; 2] = ["retro-shelf.vpk", "pocket-shelf.vpk"];
 /// Where the download goes, under the data folder; the Vita host's `http`
 /// accepts only this name for a package.
 pub const UPDATE_FILE: &str = "update/pocket-shelf.vpk";
@@ -79,7 +81,8 @@ pub fn parse_releases(text: &str) -> Option<Vec<Release>> {
             continue;
         }
         let assets = item.get("assets").and_then(Value::as_array);
-        let Some(asset) = assets.and_then(|a| a.iter().find(|e| e.get("name").and_then(Value::as_str) == Some(VPK_NAME))) else { continue };
+        let named = |name: &str| assets.and_then(|a| a.iter().find(|e| e.get("name").and_then(Value::as_str) == Some(name)));
+        let Some(asset) = VPK_NAMES.into_iter().find_map(named) else { continue };
         let (Some(url), Some(size)) = (asset.get("browser_download_url").and_then(Value::as_str), asset.get("size").and_then(Value::as_f64)) else { continue };
         if !url.starts_with("https://") {
             continue;
@@ -195,6 +198,14 @@ mod tests {
             release("shelf-build-x1", ""),
         ];
         format!("[{}]", items.join(","))
+    }
+
+    #[test]
+    fn the_retro_shelf_package_is_taken_before_the_old_name() {
+        let asset = |name: &str| format!(r#"{{"name":"{name}","browser_download_url":"https://x/{name}","size":1}}"#);
+        let assets = format!(r#""assets":[{},{}]"#, asset("pocket-shelf.vpk"), asset("retro-shelf.vpk"));
+        let releases = parse_releases(&format!("[{}]", release("shelf-build-60", &assets))).unwrap();
+        assert_eq!(releases[0].url, "https://x/retro-shelf.vpk");
     }
 
     fn build(number: u64) -> BuildInfo {

@@ -95,7 +95,7 @@ the colored tiles with initials stand in for game icons.
 
 ## Install
 
-1. Download `pocket-shelf.vpk` from the newest release of
+1. Download `retro-shelf.vpk` from the newest release of
    [`ai7en/pocket-shelf-mod`](https://github.com/ai7en/pocket-shelf-mod/releases)
    (`shelf-build-<number>`; the highest number is the newest), or build it
    yourself (see [Building](#building)).
@@ -105,7 +105,7 @@ the colored tiles with initials stand in for game icons.
 
 Retro Shelf installs next to Pocket Shelf and keeps its own data in
 `ux0:/data/RetroShelf/`. Each release's VPK carries a signed build provenance:
-`gh attestation verify pocket-shelf.vpk -R ai7en/pocket-shelf-mod` checks it.
+`gh attestation verify retro-shelf.vpk -R ai7en/pocket-shelf-mod` checks it.
 
 After you install or remove a title, run **SELECT ▸ Games ▸ Rescan titles**.
 
